@@ -36,7 +36,7 @@ jobs:
         with:
           neovim: true
           version: ${{ matrix.nvim }}
-      - uses: actions/setup-go@v7.0.0
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version: stable
           cache-dependency-path: e2e/diag/ui/go.sum
