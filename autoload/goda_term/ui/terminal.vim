@@ -47,8 +47,26 @@ function! s:watch_status(bufnr) abort
     execute 'autocmd TermRequest <buffer=' . a:bufnr . '>'
           \ 'call s:term_request(' . a:bufnr . ', v:termrequest)'
     execute 'autocmd BufEnter <buffer=' . a:bufnr . '>'
-          \ 'call setbufvar(' . a:bufnr . ', "goda_term_program_status_unseen", v:false)'
+          \ 'call s:set_status(' . a:bufnr . ', getbufvar(' . a:bufnr
+          \ . ', "goda_term_program_status"), v:false)'
   augroup END
+endfunction
+
+" Set the state, and tell goda-term.vim when it changed (its source term_tab
+" shows it).
+function! s:set_status(bufnr, status, unseen) abort
+  let old = getbufvar(a:bufnr, 'goda_term_program_status', {})
+  let changed = type(old) != v:t_dict || old != a:status
+        \ || getbufvar(a:bufnr, 'goda_term_program_status_unseen', v:false) != a:unseen
+  call setbufvar(a:bufnr, 'goda_term_program_status', a:status)
+  call setbufvar(a:bufnr, 'goda_term_program_status_unseen', a:unseen)
+  if changed
+    try
+      call goda_term#fi#_status_changed()
+    catch /^Vim\%((\a\+)\)\=:E117:/
+      " (goda-term.vim older than it.)
+    endtry
+  endif
 endfunction
 
 " The answer to "ESC ] 7501 ; ? ST": what is understood.
@@ -75,9 +93,7 @@ function! s:term_request(bufnr, request) abort
   if get(status, 'state', '') ==# 'clear'
     let status = {}
   endif
-  call setbufvar(a:bufnr, 'goda_term_program_status', status)
-  call setbufvar(a:bufnr, 'goda_term_program_status_unseen',
-        \ !empty(status) && bufwinid(a:bufnr) < 0)
+  call s:set_status(a:bufnr, status, !empty(status) && bufwinid(a:bufnr) < 0)
 endfunction
 
 " Show the buffer {bufnr} of the session again.
