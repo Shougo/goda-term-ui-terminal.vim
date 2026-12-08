@@ -93,7 +93,9 @@ function! s:term_request(bufnr, request) abort
   if get(status, 'state', '') ==# 'clear'
     let status = {}
   endif
-  call s:set_status(a:bufnr, status, !empty(status) && bufwinid(a:bufnr) < 0)
+  " (A Boolean as said in the doc: "&&" gives a Number.)
+  call s:set_status(a:bufnr, status,
+        \ !empty(status) && bufwinid(a:bufnr) < 0 ? v:true : v:false)
 endfunction
 
 " Show the buffer {bufnr} of the session again.
