@@ -27,7 +27,57 @@ function! goda_term#ui#terminal#_new(params, cwd) abort
     startinsert
   endif
   call s:init_options(bufnr)
+  if has('nvim') && exists('##TermRequest')
+    call s:watch_status(bufnr)
+  endif
   return #{bufnr: bufnr, jobid: jobid, pid: pid}
+endfunction
+
+" The state of the program in the terminal {bufnr}, as it says by OSC 7501
+" ("ESC ] 7501 ; state=done:app=claude ST"): its pairs in
+" b:goda_term_program_status ({}: none, or "state=clear"), and whether it
+" was said while the buffer was not shown in the current tab page in
+" b:goda_term_program_status_unseen (until it is entered). Neovim only:
+" Vim gives no OSC of a terminal to Vim script.
+function! s:watch_status(bufnr) abort
+  call setbufvar(a:bufnr, 'goda_term_program_status', {})
+  call setbufvar(a:bufnr, 'goda_term_program_status_unseen', v:false)
+  augroup goda-term-ui-terminal-status
+    execute 'autocmd! * <buffer=' . a:bufnr . '>'
+    execute 'autocmd TermRequest <buffer=' . a:bufnr . '>'
+          \ 'call s:term_request(' . a:bufnr . ', v:termrequest)'
+    execute 'autocmd BufEnter <buffer=' . a:bufnr . '>'
+          \ 'call setbufvar(' . a:bufnr . ', "goda_term_program_status_unseen", v:false)'
+  augroup END
+endfunction
+
+" The answer to "ESC ] 7501 ; ? ST": what is understood.
+const s:status_reply = "\e]7501;?:states=idle,working,done,blocked,error"
+      \ . ":kinds=permission,question,auth\e\\"
+
+function! s:term_request(bufnr, request) abort
+  " (With "ESC ]" or without.)
+  let body = a:request->matchstr('^\%(\e]\)\=7501;\zs.*')
+  if body ==# ''
+    return
+  elseif body ==# '?'
+    call chansend(getbufvar(a:bufnr, '&channel'), s:status_reply)
+    return
+  endif
+  " "key=value:key=value".
+  let status = {}
+  for pair in body->split(':')
+    let i = stridx(pair, '=')
+    if i > 0
+      let status[pair[: i - 1]] = pair[i + 1 :]
+    endif
+  endfor
+  if get(status, 'state', '') ==# 'clear'
+    let status = {}
+  endif
+  call setbufvar(a:bufnr, 'goda_term_program_status', status)
+  call setbufvar(a:bufnr, 'goda_term_program_status_unseen',
+        \ !empty(status) && bufwinid(a:bufnr) < 0)
 endfunction
 
 " Show the buffer {bufnr} of the session again.

@@ -64,5 +64,24 @@ redraw		Redraw the terminal.
 send		{str}: typed in the job, and executed.
 setCommandLine	{str}: typed in the job.
 
+VARIABLES                                     *goda-term-ui-terminal-variables*
+
+                                                *b:goda_term_program_status*
+b:goda_term_program_status
+		The state of the program in the terminal, as it says by OSC
+		7501 ("ESC ] 7501 ; state=done:app=claude ST"): a dictionary
+		of its pairs, such as `{'state': 'blocked', 'kind':
+		'permission'}`.  The states are "idle", "working", "done",
+		"blocked" and "error"; "clear" makes it empty.  The query
+		"ESC ] 7501 ; ? ST" is answered.  The source term_tab of
+		goda-term.vim shows it (|goda-term-goda-fi-term_tab|).
+		Neovim only: Vim does not give the OSC of a terminal to Vim
+		script.
+
+                                         *b:goda_term_program_status_unseen*
+b:goda_term_program_status_unseen
+		|v:true| when the state was said while the buffer was not
+		shown in the current tab page, until the buffer is entered.
+
 ==============================================================================
 vim:tw=78:ts=8:noet:ft=help:norl:

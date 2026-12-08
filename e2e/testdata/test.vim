@@ -127,6 +127,29 @@ function! s:terminal() abort
         call s:check('$EDITOR of the job', s:lines('^editor-\(ok\|ng\)$'),
               \ ['editor-ok'])
       endif
+      " The state the program says (OSC 7501): Neovim.
+      if has('nvim') && exists('##TermRequest')
+        call goda_term#ui#do_action('send', #{str:
+              \ "printf '\\033]7501;state=working:app=t\\033\\\\'"})
+        call s:wait('get(b:goda_term_program_status, "state", "") ==# "working"')
+        call s:check('program status', [b:goda_term_program_status,
+              \ b:goda_term_program_status_unseen],
+              \ [#{state: 'working', app: 't'}, v:false])
+        " Said in another tab page: unseen until it is entered.
+        tabnew
+        call chansend(getbufvar(s:buf, '&channel'),
+              \ "printf '\\033]7501;state=done:app=t\\033\\\\'\r")
+        call s:wait('get(getbufvar(' . s:buf . ', "goda_term_program_status"),'
+              \ . ' "state", "") ==# "done"', s:buf)
+        call s:check('program status unseen',
+              \ getbufvar(s:buf, 'goda_term_program_status_unseen'), v:true)
+        tabclose
+        execute 'buffer' s:buf
+        call s:check('program status seen', b:goda_term_program_status_unseen, v:false)
+        call goda_term#ui#do_action('send', #{str:
+              \ "printf '\\033]7501;state=clear\\033\\\\'"})
+        call s:wait('empty(b:goda_term_program_status)')
+      endif
     endif
 
   endif
