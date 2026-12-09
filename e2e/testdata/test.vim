@@ -150,6 +150,34 @@ function! s:terminal() abort
               \ "printf '\\033]7501;state=clear\\033\\\\'"})
         call s:wait('empty(b:goda_term_program_status)')
       endif
+      " The directory the shell says by OSC 7: the tab page goes there
+      " (Vim: with 'autoshelldir').
+      if has('nvim') ? exists('##TermRequest') : exists('+autoshelldir')
+        if !has('nvim')
+          set autoshelldir
+        endif
+        let osc = resolve(fnamemodify(tempname(), ':p')) . '/osc 7'
+        call mkdir(osc, 'p')
+        " Percent-encoded.
+        call goda_term#ui#do_action('send', #{str:
+              \ "printf '\\033]7;file://localhost%s\\033\\\\' "
+              \ . shellescape(substitute(osc, ' ', '%20', 'g'))})
+        call s:wait('getcwd() ==# ' . string(osc))
+        call s:check('OSC 7', [getcwd(), getcwd(-1, 0),
+              \ t:goda_term_ui_last_directory, b:goda_term_terminal_cwd],
+              \ [osc, osc, osc, osc])
+        " Another host's (ssh): not followed (Neovim: Vim does not see the
+        " host).
+        if has('nvim')
+          call goda_term#ui#do_action('send', #{str:
+                \ "printf '\\033]7;file://elsewhere.invalid%s\\033\\\\' "
+                \ . shellescape(fnamemodify(osc, ':h')) . '; echo remote-said'})
+          call s:wait('!empty(s:lines(''^remote-said$''))')
+          call s:check('OSC 7 of another host', getcwd(), osc)
+        else
+          set noautoshelldir
+        endif
+      endif
     endif
 
   endif

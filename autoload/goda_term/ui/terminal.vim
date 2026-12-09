@@ -29,6 +29,8 @@ function! goda_term#ui#terminal#_new(params, cwd) abort
   call s:init_options(bufnr)
   if has('nvim') && exists('##TermRequest')
     call s:watch_status(bufnr)
+  elseif exists('+autoshelldir')
+    call s:watch_dir()
   endif
   return #{bufnr: bufnr, jobid: jobid, pid: pid}
 endfunction
@@ -75,6 +77,11 @@ const s:status_reply = "\e]7501;?:states=idle,working,done,blocked,error"
 
 function! s:term_request(bufnr, request) abort
   " (With "ESC ]" or without.)
+  let url = a:request->matchstr('^\%(\e]\)\=7;\zsfile://.*')
+  if url !=# ''
+    call s:shell_dir(a:bufnr, url)
+    return
+  endif
   let body = a:request->matchstr('^\%(\e]\)\=7501;\zs.*')
   if body ==# ''
     return
@@ -96,6 +103,72 @@ function! s:term_request(bufnr, request) abort
   " (A Boolean as said in the doc: "&&" gives a Number.)
   call s:set_status(a:bufnr, status,
         \ !empty(status) && bufwinid(a:bufnr) < 0 ? v:true : v:false)
+endfunction
+
+" The directory of the shell in the terminal {bufnr}, as it says by OSC 7
+" ("ESC ] 7 ; file://HOST/DIR ST"), in b:goda_term_terminal_cwd: the tab
+" pages of the session go there (:tcd), and their
+" t:goda_term_ui_last_directory.  Neovim: Vim does it with 'autoshelldir'
+" (s:watch_dir()).
+function! s:shell_dir(bufnr, url) abort
+  let m = a:url->matchlist('^file://\([^/]*\)\(/.*\)')
+  if empty(m)
+    return
+  endif
+  let [host, path] = m[1 : 2]
+  " Not another host's (ssh).
+  if host !=# '' && host !=? 'localhost'
+        \ && host->tolower()->split('\.')[0] !=# hostname()->tolower()->split('\.')[0]
+    return
+  endif
+  " Percent-decoded: the bytes of UTF-8.
+  let dir = path->substitute('%\(\x\x\)',
+        \ '\=eval(''"\x'' .. submatch(1) .. ''"'')', 'g')
+  if has('win32') && dir =~# '^/\a:'
+    " "/C:/Users".
+    let dir = dir[1 :]
+  endif
+  if !isdirectory(dir)
+    return
+  endif
+  call setbufvar(a:bufnr, 'goda_term_terminal_cwd', dir)
+  for tabnr in range(1, tabpagenr('$'))
+    if gettabvar(tabnr, 'goda_term_ui_last_bufnr', -1) == a:bufnr
+      call s:tcd(tabnr, dir)
+    endif
+  endfor
+endfunction
+
+" :tcd {dir} in the tab page {tabnr}, and its t:goda_term_ui_last_directory.
+function! s:tcd(tabnr, dir) abort
+  call settabvar(a:tabnr, 'goda_term_ui_last_directory', a:dir)
+  if !haslocaldir(-1, a:tabnr) || getcwd(-1, a:tabnr) !=# a:dir
+    call win_execute(win_getid(tabpagewinnr(a:tabnr), a:tabnr),
+          \ 'tcd ' . fnameescape(a:dir))
+  endif
+endfunction
+
+" Vim: 'autoshelldir' changes the directory of the current window (:lcd) as
+" the shell says by OSC 7; in a terminal of goda-term, that of its tab page
+" instead.
+function! s:watch_dir() abort
+  augroup goda-term-ui-terminal-dir
+    autocmd!
+    autocmd DirChanged window call s:dir_changed()
+  augroup END
+endfunction
+
+function! s:dir_changed() abort
+  if &buftype !=# 'terminal' || &filetype !=# 'goda-term-terminal'
+        \ || get(t:, 'goda_term_ui_last_bufnr', -1) != bufnr('%')
+    return
+  endif
+  let dir = getcwd()
+  call setbufvar('%', 'goda_term_terminal_cwd', dir)
+  let t:goda_term_ui_last_directory = dir
+  " (It removes the directory of the window: 'autoshelldir' sets it again
+  " when the shell says the same directory, without DirChanged.)
+  execute 'tcd' fnameescape(dir)
 endfunction
 
 " Show the buffer {bufnr} of the session again.
@@ -125,8 +198,14 @@ function! s:init_options(bufnr) abort
   call setbufvar(a:bufnr, '&filetype', 'goda-term-terminal')
 endfunction
 
-" The current directory of the job {pid}, or that of the command line.
-function! goda_term#ui#terminal#_get_cwd(pid, cmdline) abort
+" The current directory of the job {pid} of the buffer {bufnr}: that the
+" shell said by OSC 7 (Neovim), or that of the process, or that of the
+" command line.
+function! goda_term#ui#terminal#_get_cwd(pid, cmdline, bufnr = -1) abort
+  let said = has('nvim') ? getbufvar(a:bufnr, 'goda_term_terminal_cwd', '') : ''
+  if said !=# ''
+    return said
+  endif
   let cwd = printf('/proc/%d/cwd', a:pid)
   if isdirectory(cwd)
     return resolve(cwd)

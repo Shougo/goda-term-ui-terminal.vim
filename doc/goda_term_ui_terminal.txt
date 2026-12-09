@@ -23,6 +23,31 @@ UI TERMINAL                                             *goda-term-ui-terminal*
 A terminal job of Vim or Neovim.  Its buffer has the 'filetype'
 "goda-term-terminal".
 
+                                           *goda-term-ui-terminal-directory*
+The tab page of the session follows the directory of the shell (|:tcd|), as
+the shell says by OSC 7 ("ESC ] 7 ; file://HOST/DIR ST") at its prompt; and
+|t:goda_term_ui_last_directory| too.  The directory of another host (ssh) is
+not followed.  Vim does it with 'autoshelldir' set (it gives no OSC of a
+terminal to Vim script): Vim changes the directory of the window (|:lcd|),
+which is then that of the tab page; the window keeps it as a directory of its
+own.
+
+The shell must say it.  For bash: >bash
+	function _osc7() {
+	  printf '\033]7;file://%s%s\033\\' "$HOSTNAME" "$PWD"
+	}
+	PROMPT_COMMAND='_osc7'
+<
+For zsh: >zsh
+	function _osc7() {
+	  printf '\033]7;file://%s%s\033\\' "$HOST" "$PWD"
+	}
+	autoload -Uz add-zsh-hook
+	add-zsh-hook precmd _osc7
+<
+Many shells (fish) and terminal configurations (/etc/profile.d/vte.sh) say it
+already.
+
 PARAMS                                           *goda-term-ui-terminal-params*
 
 command			(string[])
@@ -77,6 +102,12 @@ b:goda_term_program_status
 		goda-term.vim shows it (|goda-term-goda-fi-term_tab|).
 		Neovim only: Vim does not give the OSC of a terminal to Vim
 		script.
+
+                                                  *b:goda_term_terminal_cwd*
+b:goda_term_terminal_cwd
+		The directory of the shell, as it says by OSC 7
+		(|goda-term-ui-terminal-directory|).  Vim sets it when
+		'autoshelldir' changes the directory of the terminal window.
 
                                          *b:goda_term_program_status_unseen*
 b:goda_term_program_status_unseen

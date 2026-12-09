@@ -123,7 +123,7 @@ func (t *instance) Redraw(ctx context.Context, h sdk.Host, a term.Args) error {
 		}
 		// The job went elsewhere: back to the directory of the start.
 		line, _ := h.Call(ctx, "goda_term#ui#terminal#_command_line", p.PromptPattern, "$")
-		v, err := h.Call(ctx, "goda_term#ui#terminal#_get_cwd", pid, line)
+		v, err := h.Call(ctx, "goda_term#ui#terminal#_get_cwd", pid, line, bufnr)
 		if err != nil {
 			return err
 		}
