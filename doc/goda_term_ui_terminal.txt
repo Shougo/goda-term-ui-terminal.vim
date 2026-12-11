@@ -48,6 +48,35 @@ For zsh: >zsh
 Many shells (fish) and terminal configurations (/etc/profile.d/vte.sh) say it
 already.
 
+                                              *goda-term-ui-terminal-images*
+The images the job shows with the kitty graphics protocol (kitten icat) are
+shown (Linux and macOS).  The terminal of Vim drops the protocol, and that of
+Neovim does not move its cursor over an image: the job runs in a shim, the
+binary of goda-term itself in a hidden mode (with the environment variable
+GODA_TERM_IMAGE_SHIM), in a pseudo terminal of its own.  The shim reads the
+images, answers the queries of the protocol and the size of a cell (the
+TIOCGWINSZ ioctl, CSI 14t, 16t and 18t), and writes each image as text of
+the terminal, that scrolls and is cleared as the other text:
+- Neovim, and Vim in a terminal: the Unicode placeholders of the protocol,
+  that the terminal of the editor draws as the image: kitty, Ghostty, ng.
+  The image goes on to that terminal as a virtual placement (in the
+  passthrough of tmux, when Vim runs in tmux).  Neovim needs a UI on a
+  terminal and 'termguicolors' (the image id is the color of the
+  placeholders); Vim needs |+image|, 'imageprotocol' "kitty" and
+  'termguicolors'.  The size of a cell is |getcellpixels()| in Vim, and in
+  Neovim the answer of the terminal to CSI 16t (10x20 until it answers).
+- GVim: a popup (|popup-image|; GVim with |+image_popup|) at the first cell
+  of the image, that has a mark of its id, and spaces.  It follows the text
+  of the terminal (checked every 100 ms); it is hidden once the first row
+  of the image is above the top of the window, and cut at the bottom and
+  the right edge.  The image comes in a temporary file (RGBA).  The 100
+  newest images of a buffer are kept.
+The images of a buffer are deleted when it is wiped out.  Not supported:
+MS-Windows (the job runs without the shim), deleting images, animations, and
+in GVim the placeholders that a command writes itself (kitten icat in tmux).
+Without images (|goda-term-ui-terminal-params| images), the job runs as it
+is.
+
 PARAMS                                           *goda-term-ui-terminal-params*
 
 command			(string[])
@@ -62,6 +91,11 @@ extraTermOptions	(dict)
 
 floatingBorder		(string | list)
 		The border of a floating window (Neovim).
+
+images			(boolean)
+		Show the images of the job, in the shim
+		(|goda-term-ui-terminal-images|), when the editor can.
+		Default: v:true
 
 promptPattern		(string)
 		The prompt of the job, a regexp: executeLine, nextPrompt,
@@ -108,6 +142,12 @@ b:goda_term_terminal_cwd
 		The directory of the shell, as it says by OSC 7
 		(|goda-term-ui-terminal-directory|).  Vim sets it when
 		'autoshelldir' changes the directory of the terminal window.
+
+                                             *b:goda_term_ui_terminal_pid*
+b:goda_term_ui_terminal_pid
+		The process of the job when it runs in the shim of the images
+		(|goda-term-ui-terminal-images|): that of the job is the
+		shim's.
 
                                          *b:goda_term_program_status_unseen*
 b:goda_term_program_status_unseen

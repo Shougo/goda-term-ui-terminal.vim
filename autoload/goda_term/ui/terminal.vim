@@ -76,6 +76,17 @@ const s:status_reply = "\e]7501;?:states=idle,working,done,blocked,error"
       \ . ":kinds=permission,question,auth\e\\"
 
 function! s:term_request(bufnr, request) abort
+  " An APC of the shim (|goda-term-ui-terminal-images|).
+  if a:request =~# '^\%(\e_\)\=G'
+    call v:lua.require('goda_term.ui.terminal.image').send(a:bufnr,
+          \ a:request->substitute('^\e_', '', ''))
+    return
+  endif
+  let shim = a:request->matchlist('^\%(\e_\)\=goda-term-shim;\(\w\+\)=\(.*\)')
+  if !empty(shim)
+    call goda_term#ui#terminal#image#shim(a:bufnr, shim[1], shim[2])
+    return
+  endif
   " (With "ESC ]" or without.)
   let url = a:request->matchstr('^\%(\e]\)\=7;\zsfile://.*')
   if url !=# ''
@@ -171,6 +182,11 @@ function! s:dir_changed() abort
   execute 'tcd' fnameescape(dir)
 endfunction
 
+" How the editor shows the images of the job (goda_term#ui#terminal#image#info()).
+function! goda_term#ui#terminal#_image_info() abort
+  return goda_term#ui#terminal#image#info()
+endfunction
+
 " Show the buffer {bufnr} of the session again.
 function! goda_term#ui#terminal#_switch(params, bufnr) abort
   call goda_term#ui#_split(a:params)
@@ -200,17 +216,19 @@ endfunction
 
 " The current directory of the job {pid} of the buffer {bufnr}: that the
 " shell said by OSC 7 (Neovim), or that of the process, or that of the
-" command line.
+" command line. {pid} is that of the command when it runs in the shim of the
+" images (b:goda_term_ui_terminal_pid).
 function! goda_term#ui#terminal#_get_cwd(pid, cmdline, bufnr = -1) abort
   let said = has('nvim') ? getbufvar(a:bufnr, 'goda_term_terminal_cwd', '') : ''
   if said !=# ''
     return said
   endif
-  let cwd = printf('/proc/%d/cwd', a:pid)
+  let pid = getbufvar(a:bufnr, 'goda_term_ui_terminal_pid', a:pid)
+  let cwd = printf('/proc/%d/cwd', pid)
   if isdirectory(cwd)
     return resolve(cwd)
   elseif executable('lsof')
-    return matchstr(system('lsof -a -d cwd -p ' . a:pid), '\f\+\ze\n$')
+    return matchstr(system('lsof -a -d cwd -p ' . pid), '\f\+\ze\n$')
   endif
   return expand(matchstr(a:cmdline, '\W\%(cd\s\+\)\?\zs\%(\S\|\\\s\)\+$'))
 endfunction

@@ -197,8 +197,79 @@ function! s:terminal() abort
   call s:check('get_current', goda_term#get_current('term').ui, 'terminal')
 endfunction
 
+" The lines of the screen of the terminal {bufnr}.
+function! s:screen(bufnr) abort
+  if has('nvim')
+    return getbufline(a:bufnr, 1, '$')
+  endif
+  return map(range(1, term_getsize(a:bufnr)[0]), {_, r -> term_getline(a:bufnr, r)})
+endfunction
+
+" The images (|goda-term-ui-terminal-images|): a job in the shim of the
+" editor (the binary in its hidden mode), as the UI starts it when the
+" editor shows images (a headless one does not).
+function! s:images() abort
+  call s:check('image info', goda_term#ui#terminal#_image_info(), {})
+  if has('win32')
+    return
+  endif
+  " An image of 1x1 pixel in 2x2 cells.
+  let png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+  let script = printf("printf 'x\\n\\033_Ga=T,f=100,c=2,r=2;%s\\033\\\\\\nafter\\n'; sleep 30", png)
+  let editors = has('nvim') ? ['nvim'] : ['vim']
+  if has('image_popup') && exists('v:imagebackend')
+    " (Its sequences go to the output of the test.)
+    let &imageprotocol = &term .. ':kitty'
+    call add(editors, 'gvim')
+  endif
+  for editor in editors
+    new
+    let params = #{command: [$GODA_TERM_BINARY, 'sh', '-c', script],
+          \ extraTermOptions: #{env: #{GODA_TERM_IMAGE_SHIM: editor,
+          \   GODA_TERM_IMAGE_CELL: '8x16'}},
+          \ split: '', startInsert: v:false}
+    let bufnr = goda_term#ui#terminal#_new(params, getcwd()).bufnr
+    let ph = nr2char(0x10eeee)
+    if !s:wait('getbufvar(' . bufnr . ', "goda_term_ui_terminal_pid", 0) > 0'
+          \ . ' && index(s:screen(' . bufnr . '), "after") >= 0', bufnr)
+      bwipeout!
+      continue
+    endif
+    let lines = s:screen(bufnr)
+    if editor ==# 'gvim'
+      " The marker of the image 1, then spaces; its popup there.
+      call s:check(editor . ' marker', lines[1 : 2],
+            \ [ph . nr2char(0x300) . nr2char(0x300) . nr2char(0x301) . ' ', '  '])
+      " (Timers: not run by term_wait().)
+      for _ in range(100)
+        if len(popup_list()) == 1
+          break
+        endif
+        sleep 20m
+      endfor
+      call s:check(editor . ' popup', map(popup_list(),
+            \ {_, p -> [popup_getpos(p).line, popup_getpos(p).col]}),
+            \ [[win_screenpos(0)[0] + 1, win_screenpos(0)[1]]])
+      bwipeout!
+      call s:check(editor . ' popup closed', popup_list(), [])
+      continue
+    endif
+    " The placeholders: their row, and the image id in their color.
+    call s:check(editor . ' placeholders', map(lines[1 : 2],
+          \ {_, l -> l->split('\zs')->filter({_, c -> c[: 3] ==# ph})->len()}), [2, 2])
+    if editor ==# 'vim'
+      call s:check(editor . ' image ids', len(b:goda_term_ui_terminal_image_ids), 1)
+      let fg = term_scrape(bufnr, 2)[0].fg
+      call s:check(editor . ' image color', printf('#%06x',
+            \ b:goda_term_ui_terminal_image_ids[0] % 0x1000000), fg)
+    endif
+    bwipeout!
+  endfor
+endfunction
+
 try
   call s:terminal()
+  call s:images()
 catch
   call add(s:errors, v:throwpoint . ': ' . v:exception)
 endtry

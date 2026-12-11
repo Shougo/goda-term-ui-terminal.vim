@@ -25,6 +25,10 @@ type Params struct {
 	ExtraTermOptions map[string]any `json:"extraTermOptions"`
 	// FloatingBorder is the border of a floating window (Neovim).
 	FloatingBorder any `json:"floatingBorder"`
+	// Images: the images of the kitty graphics protocol that the job
+	// shows are shown (the job runs in a shim of the binary,
+	// |goda-term-ui-terminal-images|).
+	Images bool `json:"images"`
 	// PromptPattern is the prompt of the job (a Vim regexp): nextPrompt,
 	// executeLine, ... need it.
 	PromptPattern string `json:"promptPattern"`
@@ -45,6 +49,7 @@ func DefaultParams() Params {
 		Command:          []string{},
 		ExtraTermOptions: map[string]any{},
 		FloatingBorder:   "",
+		Images:           true,
 		WinCol:           50,
 		WinHeight:        15,
 		WinRow:           20,
@@ -136,7 +141,7 @@ func (t *instance) Redraw(ctx context.Context, h sdk.Host, a term.Args) error {
 		if len(p.Command) == 0 {
 			return fmt.Errorf("goda-term: the param \"command\" of the ui terminal is not set")
 		}
-		v, err := h.Call(ctx, "goda_term#ui#terminal#_new", p, cwd)
+		v, err := h.Call(ctx, "goda_term#ui#terminal#_new", withShim(ctx, h, p), cwd)
 		if err != nil {
 			return err
 		}
