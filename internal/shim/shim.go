@@ -54,12 +54,14 @@ type writer struct {
 	count atomic.Uint32
 }
 
-// newID is a new image id: its high byte 'g' (not that of the 24-bit ids
-// of vim.ui.img and goda-term-ui-shell), then 14 bits of the shim's
-// process and 10 of a count.
+// newID is a new image id of 24 bits, all in the color of the
+// placeholders: Vim draws two combining characters of a cell only
+// ('maxcombine'), not the third one, of the high byte of a longer id. Its
+// first two bits 01 (those of goda-term-ui-shell are 1, and vim.ui.img
+// counts from 1), then 12 bits of the shim's process and 10 of a count.
 func (w *writer) newID() uint32 {
 	n := w.count.Add(1) & 0x3ff
-	return 'g'<<24 | (w.pid&0x3fff)<<10 | n
+	return 0x400000 | (w.pid&0xfff)<<10 | n
 }
 
 // apc is the graphics command of control and payload, as the editor gets
@@ -115,7 +117,8 @@ func (w *writer) transmit(id uint32, p kitty.Placed) string {
 // placeholders is the text of the placeholders of the image id, cols x
 // rows cells from the cursor: the cursor moves to the cell after its last
 // row (moves, as kitty does), or stays. The first cell of each row has its
-// row, column (0) and the high byte of the id; the others go on from it.
+// row and column (0); the others go on from it. The id has 24 bits: no
+// third diacritic.
 func placeholders(id uint32, cols, rows int, moves bool) string {
 	var b strings.Builder
 	if !moves {
@@ -130,7 +133,6 @@ func placeholders(id uint32, cols, rows int, moves bool) string {
 		b.WriteRune(kitty.PlaceholderRune)
 		b.WriteRune(kitty.DiacriticRune(r))
 		b.WriteRune(kitty.DiacriticRune(0))
-		b.WriteRune(kitty.DiacriticRune(int(id >> 24)))
 		b.WriteString(strings.Repeat(string(kitty.PlaceholderRune), max(cols-1, 0)))
 	}
 	b.WriteString("\x1b[39m")
