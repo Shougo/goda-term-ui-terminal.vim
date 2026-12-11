@@ -173,6 +173,17 @@ function! s:update_all() abort
   endfor
 endfunction
 
+" The highlight of the background of the terminal {bufnr} in the window
+" {winid}: 'wincolor', or "Terminal" when it has a background, or Normal.
+function! s:highlight(bufnr, winid) abort
+  let wincolor = getwinvar(a:winid, '&wincolor')
+  if wincolor !=# ''
+    return wincolor
+  endif
+  let id = hlID('Terminal')
+  return id > 0 && synIDattr(synIDtrans(id), 'bg#') !=# '' ? 'Terminal' : 'Normal'
+endfunction
+
 " The popups of the images of {bufnr} at their markers in the windows of
 " the current tab page: an image whose marker is above the top of a window
 " is not shown there, one past its bottom or its right edge is cut.
@@ -242,13 +253,13 @@ function! s:update(bufnr) abort
         endif
         continue
       endif
-      " Under its transparent pixels the background of the text (not
+      " Under its transparent pixels the background of the terminal (not
       " that of popups, Pmenu).
       let img.popups[winid] = popup_create('', extend(opts, #{
             \ pos: 'topleft', fixed: v:true, wrap: v:false,
             \ posinvert: v:false, padding: [0, 0, 0, 0],
             \ border: [0, 0, 0, 0], image: #{id: img.image}, zindex: 1,
-            \ highlight: 'Normal',
+            \ highlight: s:highlight(a:bufnr, winid),
             \ }))
     endfor
   endfor
