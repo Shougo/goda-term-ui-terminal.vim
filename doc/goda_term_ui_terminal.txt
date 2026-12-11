@@ -61,8 +61,8 @@ the terminal, that scrolls and is cleared as the other text:
   that the terminal of the editor draws as the image: kitty, Ghostty, ng.
   The image goes on to that terminal as a virtual placement (in the
   passthrough of tmux, when Vim runs in tmux).  Neovim needs a UI on a
-  terminal and 'termguicolors' (the image id is the color of the
-  placeholders); Vim needs |+image|, 'imageprotocol' "kitty" and
+  terminal with 24-bit colors (the image id is the color of the
+  placeholders): 'termguicolors' in a terminal, or ng; Vim needs |+image|, 'imageprotocol' "kitty" and
   'termguicolors'.  The size of a cell is |getcellpixels()| in Vim, and in
   Neovim the answer of the terminal to CSI 16t (10x20 until it answers).
 - GVim: a popup (|popup-image|; GVim with |+image_popup|) at the first cell

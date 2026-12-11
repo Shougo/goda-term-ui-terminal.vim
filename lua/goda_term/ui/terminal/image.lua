@@ -3,8 +3,8 @@
 -- Unicode placeholders in the terminal, and sends their APC (a virtual
 -- placement, U=1) here by TermRequest; it goes on to the terminal of
 -- Neovim with nvim_ui_send(), which draws the image at the placeholders.
--- It needs a terminal that draws them (kitty, Ghostty, ng), and
--- 'termguicolors' in a terminal (the id is a 24-bit color).
+-- It needs a terminal that draws them (kitty, Ghostty, ng), with 24-bit
+-- colors ('termguicolors' in a terminal: the id is a color).
 
 local M = {}
 
@@ -17,9 +17,12 @@ local querying = false
 -- is wiped out.
 local images = {}
 
+-- A UI on a terminal, with 24-bit colors (the image id): rgb, which a GUI
+-- with stdout_tty has (ng: it has no 'termguicolors'), or 'termguicolors'
+-- (a terminal UI has no rgb yet when the init file sets it).
 local function has_tty()
   for _, ui in ipairs(vim.api.nvim_list_uis()) do
-    if ui.stdout_tty then
+    if ui.stdout_tty and (ui.rgb or vim.o.termguicolors) then
       return true
     end
   end
@@ -50,10 +53,10 @@ local function query()
 end
 
 --- How the images are shown (goda_term#ui#terminal#image#info()): not at
--- all (an empty dict) without a terminal to draw them, or 'termguicolors'
--- in a terminal; the size of a cell is 10x20 until the terminal tells it.
+-- all (an empty dict) without a terminal to draw them in 24-bit colors;
+-- the size of a cell is 10x20 until the terminal tells it.
 function M.info()
-  if not has_tty() or not vim.o.termguicolors then
+  if not has_tty() then
     return vim.empty_dict()
   end
   query()
