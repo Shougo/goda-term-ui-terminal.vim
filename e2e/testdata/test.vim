@@ -99,7 +99,9 @@ function! s:terminal() abort
     call goda_term#ui#do_action('cd', #{directory: dir})
     call s:check('last directory', t:goda_term_ui_last_directory, dir)
     call goda_term#ui#do_action('send', #{str: has('win32') ? 'cd' : 'pwd'})
-    call s:wait('!empty(s:lines(''^' . escape(dir, '\.~[]*') . '$''))')
+    " cmd.exe shows backslashes: Neovim may give tempname() slashes.
+    let shown = has('win32') ? tr(dir, '/', '\') : dir
+    call s:wait('!empty(s:lines(''^' . escape(shown, '\.~[]*') . '$''))')
 
     " The prompts: before the cursor, and after it.
     if !has('win32')

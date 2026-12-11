@@ -31,6 +31,17 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+      # The Windows image 20261207.335 has no unzip, which action-setup-vim
+      # runs (actions/runner-images#15504): a shim with the tar of Windows.
+      - name: Provide unzip
+        if: runner.os == 'Windows'
+        run: |
+          command -v unzip && exit 0
+          d="$RUNNER_TEMP/unzip-shim"
+          mkdir -p "$d"
+          printf '%s\r\n' '@echo off' 'if "%~1"=="-q" shift' \
+            '"%SystemRoot%\System32\tar.exe" -xf "%~1"' > "$d/unzip.cmd"
+          cygpath -w "$d" >> "$GITHUB_PATH"
       - name: Install Neovim
         uses: rhysd/action-setup-vim@v1.6.1
         with:
@@ -63,5 +74,10 @@ jobs:
       - name: Summary
         if: always()
         run: |
+          # No results when an earlier step failed: its error is the one.
+          if [ ! -f "$RUNNER_TEMP/diag.jsonl" ]; then
+            echo "No results: an earlier step failed." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           py=$(command -v python3 || command -v python)
           "$py" e2e/diag/summary.py "$RUNNER_TEMP/diag.jsonl" | tee -a "$GITHUB_STEP_SUMMARY"
