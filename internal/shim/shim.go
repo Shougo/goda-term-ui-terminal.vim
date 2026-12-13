@@ -138,14 +138,13 @@ func (w *writer) transmit(id uint32, p kitty.Placed) string {
 
 // placeholders is the text of the placeholders of the image id, cols x
 // rows cells from the cursor: the cursor moves to the cell after its last
-// row (moves, as kitty does), or stays. The first cell of each row has its
-// row and column (0); the others go on from it. The id has 24 bits: no
-// third diacritic.
-func placeholders(id uint32, cols, rows int, moves bool) string {
+// row (moves, as kitty does), or stays (back at at, keep). The first cell
+// of each row has its row and column (0); the others go on from it. The id
+// has 24 bits: no third diacritic.
+func placeholders(id uint32, cols, rows int, moves bool, at string) string {
 	var b strings.Builder
-	if !moves {
-		b.WriteString("\x1b7")
-	}
+	save, restore := keep(moves, at)
+	b.WriteString(save)
 	fmt.Fprintf(&b, "\x1b[38;2;%d;%d;%dm", id>>16&0xff, id>>8&0xff, id&0xff)
 	for r := range min(rows, kitty.MaxPlaceholderRows) {
 		if r > 0 {
@@ -158,10 +157,24 @@ func placeholders(id uint32, cols, rows int, moves bool) string {
 		b.WriteString(strings.Repeat(string(kitty.PlaceholderRune), max(cols-1, 0)))
 	}
 	b.WriteString("\x1b[39m")
-	if !moves {
-		b.WriteString("\x1b8")
-	}
+	b.WriteString(restore)
 	return b.String()
+}
+
+// keep is what keeps the cursor where it is, around the cells of an image
+// that does not move it (!moves): back where CSI H put it (at, the
+// parameters of that), or else saved and restored (DECSC, DECRC). (DECSC
+// in the alternate screen would overwrite the cursor that leaving it
+// restores, in the terminal of Vim: after mpv, the prompt was on the
+// first line.)
+func keep(moves bool, at string) (save, restore string) {
+	switch {
+	case moves:
+		return "", ""
+	case at != "":
+		return "", "\x1b[" + at + "H"
+	}
+	return "\x1b7", "\x1b8"
 }
 
 // filter is the kitty.Filter of a terminal of rows x cols cells of cw x ch
@@ -177,7 +190,7 @@ func (w *writer) filter(cw, ch, rows, cols int) *kitty.Filter {
 	}
 	f.Place = func(p kitty.Placed, moves bool) string {
 		id := w.reuse(p, w.newID)
-		return w.transmit(id, p) + placeholders(id, p.Cols, p.Rows, moves)
+		return w.transmit(id, p) + placeholders(id, p.Cols, p.Rows, moves, p.At)
 	}
 	f.PlaceVirtual = func(id uint32, p kitty.Placed) string {
 		// The command writes the placeholders, with its id.
@@ -215,9 +228,8 @@ func (w *writer) gui(p kitty.Placed, moves bool, cw, ch int) string {
 	})
 	var b strings.Builder
 	b.WriteString("\x1b]51;[\"call\",\"Tapi_goda_term_gui_image\"," + string(arg) + "]\x07")
-	if !moves {
-		b.WriteString("\x1b7")
-	}
+	save, restore := keep(moves, p.At)
+	b.WriteString(save)
 	for r := range p.Rows {
 		if r > 0 {
 			fmt.Fprintf(&b, "\x1b[%dD\n", p.Cols)
@@ -227,9 +239,7 @@ func (w *writer) gui(p kitty.Placed, moves bool, cw, ch int) string {
 		b.WriteString(gvimMarker(n))
 		b.WriteString(strings.Repeat(" ", max(p.Cols-1, 0)))
 	}
-	if !moves {
-		b.WriteString("\x1b8")
-	}
+	b.WriteString(restore)
 	return b.String()
 }
 

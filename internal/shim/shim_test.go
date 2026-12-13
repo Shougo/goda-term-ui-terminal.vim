@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"regexp"
 	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -39,6 +40,11 @@ func TestFramesReplace(t *testing.T) {
 			m := ids.FindStringSubmatch(out)
 			if m == nil {
 				t.Fatalf("nvim: %q", out)
+			}
+			// Back where CSI H put the cursor, not DECSC: that is the
+			// cursor of the alternate screen in Vim.
+			if strings.Contains(out, "\x1b7") || !strings.HasSuffix(out, "\x1b[39m\x1b["+in[2:strings.Index(in, "H")+1]) {
+				t.Errorf("nvim: the cursor %q", out[max(len(out)-40, 0):])
 			}
 			got = append(got, m[1])
 		}
