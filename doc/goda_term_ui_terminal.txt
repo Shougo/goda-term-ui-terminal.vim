@@ -71,6 +71,11 @@ the terminal, that scrolls and is cleared as the other text:
   of the image is above the top of the window, and cut at the bottom and
   the right edge.  The image comes in a temporary file (RGBA).  The 100
   newest images of a buffer are kept.
+An image without an id placed where the cursor was put (CSI H), in the same
+cells as the last one placed there, replaces it: the frames of a video, as
+mpv writes them: >
+	mpv --vo=kitty --vo-kitty-use-shm=yes {file}
+<
 The images of a buffer are deleted when it is wiped out.  Not supported:
 MS-Windows (the job runs without the shim), deleting images, animations, and
 in GVim the placeholders that a command writes itself (kitten icat in tmux).

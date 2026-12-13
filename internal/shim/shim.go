@@ -52,6 +52,26 @@ type writer struct {
 	// pid: of the shim, in the image ids.
 	pid   uint32
 	count atomic.Uint32
+	// last is the image placed last at a place (kitty.Placed.At), and its
+	// id: the next one placed there in the same cells replaces it (a frame
+	// of a video), with its id.
+	last struct {
+		at         string
+		cols, rows int
+		id         uint32
+	}
+}
+
+// reuse is the id of the image p: that of the last one, when p replaces
+// it, or a new one (fresh).
+func (w *writer) reuse(p kitty.Placed, fresh func() uint32) uint32 {
+	l := &w.last
+	if p.At != "" && p.At == l.at && p.Cols == l.cols && p.Rows == l.rows {
+		return l.id
+	}
+	id := fresh()
+	l.at, l.cols, l.rows, l.id = p.At, p.Cols, p.Rows, id
+	return id
 }
 
 // newID is a new image id of 24 bits, all in the color of the
@@ -94,7 +114,9 @@ func (w *writer) notify(kind, value string) string {
 // the id in cols x rows cells.
 func (w *writer) transmit(id uint32, p kitty.Placed) string {
 	var b bytes.Buffer
-	if err := png.Encode(&b, p.Image); err != nil {
+	// Fast rather than small: a video sends an image for each frame.
+	e := png.Encoder{CompressionLevel: png.BestSpeed}
+	if err := e.Encode(&b, p.Image); err != nil {
 		return ""
 	}
 	data := base64.StdEncoding.EncodeToString(b.Bytes())
@@ -154,7 +176,7 @@ func (w *writer) filter(cw, ch, rows, cols int) *kitty.Filter {
 		return f
 	}
 	f.Place = func(p kitty.Placed, moves bool) string {
-		id := w.newID()
+		id := w.reuse(p, w.newID)
 		return w.transmit(id, p) + placeholders(id, p.Cols, p.Rows, moves)
 	}
 	f.PlaceVirtual = func(id uint32, p kitty.Placed) string {
@@ -176,7 +198,7 @@ func gvimMarker(n uint32) string {
 // Tapi_goda_term_gui_image(), and its cells, the marker of its id then
 // spaces.
 func (w *writer) gui(p kitty.Placed, moves bool, cw, ch int) string {
-	n := w.count.Add(1) % (112 * 112 * 112)
+	n := w.reuse(p, func() uint32 { return w.count.Add(1) % (112 * 112 * 112) })
 	width, height := p.Cols*cw, p.Rows*ch
 	f, err := os.CreateTemp("", "goda-term-image-*.rgba")
 	if err != nil {

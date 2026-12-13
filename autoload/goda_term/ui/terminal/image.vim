@@ -53,7 +53,8 @@ endfunction
 
 " Vim in a terminal: the APC of an image ({body} without "ESC _ G" and its
 " end), sent to the terminal of Vim. The ids are kept, to delete the
-" images when the buffer is wiped out.
+" images when the buffer is wiped out (once: the frames of a video keep
+" one).
 function! Tapi_goda_term_image(bufnr, body) abort
   if type(a:body) != v:t_string
     return
@@ -64,7 +65,9 @@ function! Tapi_goda_term_image(bufnr, body) abort
     if empty(ids)
       call s:on_wipe(a:bufnr)
     endif
-    call setbufvar(a:bufnr, 'goda_term_ui_terminal_image_ids', add(ids, id))
+    if index(ids, id) < 0
+      call setbufvar(a:bufnr, 'goda_term_ui_terminal_image_ids', add(ids, id))
+    endif
   endif
   call s:echoraw("\e_G" . a:body . "\e\\")
 endfunction

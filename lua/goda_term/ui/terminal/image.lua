@@ -13,8 +13,8 @@ local M = {}
 local cell = nil
 local querying = false
 
--- The ids of the images of each buffer, deleted from the terminal when it
--- is wiped out.
+-- The ids of the images of each buffer ({id = true}: the frames of a video
+-- keep one), deleted from the terminal when it is wiped out.
 local images = {}
 
 -- A UI on a terminal, with 24-bit colors (the image id): rgb, which a GUI
@@ -64,7 +64,7 @@ function M.info()
 end
 
 local function wipe(bufnr)
-  for _, id in ipairs(images[bufnr] or {}) do
+  for id in pairs(images[bufnr] or {}) do
     vim.api.nvim_ui_send(('\27_Ga=d,d=I,i=%d,q=2\27\\'):format(id))
   end
   images[bufnr] = nil
@@ -86,7 +86,7 @@ function M.send(bufnr, body)
         end,
       })
     end
-    table.insert(images[bufnr], tonumber(id))
+    images[bufnr][tonumber(id)] = true
   end
   vim.api.nvim_ui_send('\27_' .. body .. '\27\\')
 end
