@@ -48,6 +48,54 @@ For zsh: >zsh
 Many shells (fish) and terminal configurations (/etc/profile.d/vte.sh) say it
 already.
 
+                                          *goda-term-ui-terminal-command-line*
+The command line of the shell is edited as a text of the editor, as
+noren.nvim does (https://github.com/yukimemi/noren.nvim): in Normal mode,
+"dw", "ciw", "p" and the other changes work on it, with the counts, the
+registers, "." and "u".  The shell needs the shell integration of zsh
+(shell/goda_term.zsh): the param
+|goda-term-ui-terminal-param-shellIntegration| loads it, or your .zshrc: >zsh
+	[[ -n $GODA_TERM_IO ]] &&
+	  source /path/to/goda-term-ui-terminal.vim/shell/goda_term.zsh
+<
+It marks the prompt (OSC 133), says the directory (OSC 7,
+|goda-term-ui-terminal-directory|), and binds the keys CSI 23;6~ and
+CSI 24;6~ (Ctrl+Shift+F11 and Ctrl+Shift+F12) to read and replace its
+command line, in the keymaps emacs, viins and vicmd: the editor sends them.
+Vim gets what it says by OSC 51 (|terminal-api|).
+
+Map the keys in the terminal (|goda-term-ui-terminal-functions|): >vim
+	autocmd FileType goda-term-terminal call s:terminal_settings()
+	function s:terminal_settings() abort
+	  tnoremap <buffer><expr> <Esc>
+	        \ goda_term#ui#terminal#command_line#escape()
+	  for key in ['i', 'a', 'I', 'A']
+	    execute 'nnoremap <buffer>' key
+	          \ '<Cmd>call goda_term#ui#terminal#command_line#insert('
+	          \ .. string(key) .. ')<CR>'
+	  endfor
+	  for key in ['c', 'd', 'x', 'X', 's', 'S', 'C', 'D', 'r', 'p', 'P', '~']
+	    execute 'nnoremap <buffer>' key
+	          \ '<Cmd>call goda_term#ui#terminal#command_line#edit('
+	          \ .. string(key) .. ')<CR>'
+	  endfor
+	endfunction
+<
+A change opens a window with the command line, over it (a floating window of
+Neovim) or below it (Vim: a popup window is not edited; the terminal keeps its
+size, 'termwinsize').  Its text goes back to the shell when:
+	Insert mode starts	then Terminal-Job mode goes on in the shell,
+				its cursor there
+	<Esc> in Normal mode	then Normal mode in the terminal
+	<CR> in Normal mode	the command line is executed
+	another window is entered
+<C-c> in Normal mode closes it, the command line of the shell as it was.
+
+Outside the command line (above it), the keys do what they do in a terminal.
+A command line of several lines: the keys work on its first line.  The text
+is that of the shell, not of the screen: its suggestions (zsh-autosuggestions)
+are not in it.
+
                                               *goda-term-ui-terminal-images*
 The images the job shows with the kitty graphics protocol (kitten icat) are
 shown (Linux and macOS).  The terminal of Vim drops the protocol, and that of
@@ -106,6 +154,14 @@ promptPattern		(string)
 		The prompt of the job, a regexp: executeLine, nextPrompt,
 		pastePrompt, previousPrompt and the input need it.
 
+                                *goda-term-ui-terminal-param-shellIntegration*
+shellIntegration	(boolean)
+		Load the shell integration of the command line
+		(|goda-term-ui-terminal-command-line|) into the shell of
+		"command": zsh.  zsh starts with $ZDOTDIR of the plugin, which
+		reads your $ZDOTDIR (your .zshenv, .zshrc, ...) as before.
+		Default: v:false
+
 split			(string)
 		"" (the current window), "horizontal", "vertical", "farleft",
 		"farright" or "floating" (Neovim).
@@ -115,6 +171,27 @@ startInsert		(boolean)
 
 winCol, winHeight, winRow, winWidth	(number)
 		The size and the place of the window (50, 15, 20, 80).
+
+FUNCTIONS                                    *goda-term-ui-terminal-functions*
+
+                                 *goda_term#ui#terminal#command_line#escape()*
+goda_term#ui#terminal#command_line#escape()
+		For a mapping of <Esc> in Terminal-Job mode (|:map-<expr>|):
+		Normal mode when the shell waits for the command line, <Esc>
+		to the job otherwise (vim, fzf, ...).
+
+                                 *goda_term#ui#terminal#command_line#insert()*
+goda_term#ui#terminal#command_line#insert({key})
+		For a mapping of {key} in Normal mode, "i", "a", "I" or "A":
+		the cursor of the shell goes before or after the cursor, or
+		to the start or the end of the command line; then
+		Terminal-Job mode.
+
+                                   *goda_term#ui#terminal#command_line#edit()*
+goda_term#ui#terminal#command_line#edit({key})
+		For a mapping of {key} in Normal mode, a change ("d", "c",
+		"p", ...): the command line in a window, {key} typed there
+		with the count and the register.
 
 ACTIONS                                         *goda-term-ui-terminal-actions*
 
@@ -141,6 +218,15 @@ b:goda_term_program_status
 		goda-term.vim shows it (|goda-term-goda-fi-term_tab|).
 		Neovim only: Vim does not give the OSC of a terminal to Vim
 		script.
+
+                                               *b:goda_term_ui_terminal_shell*
+b:goda_term_ui_terminal_shell
+		What the shell integration said
+		(|goda-term-ui-terminal-command-line|): a dictionary.
+		"ready": it is there; "prompt": the shell waits for the
+		command line; "start": where it starts ([line, cell from
+		0]); "io": the directory of its files ($GODA_TERM_IO of the
+		job).
 
                                                   *b:goda_term_terminal_cwd*
 b:goda_term_terminal_cwd

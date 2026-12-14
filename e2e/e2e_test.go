@@ -108,7 +108,13 @@ func run(t *testing.T, env []string, name string, args ...string) {
 
 func script(t *testing.T) string {
 	t.Helper()
-	p, err := filepath.Abs("testdata/test.vim")
+	return scenario(t, "test.vim")
+}
+
+// scenario is the path of the scenario {name} in testdata.
+func scenario(t *testing.T, name string) string {
+	t.Helper()
+	p, err := filepath.Abs(filepath.Join("testdata", name))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,6 +138,33 @@ func TestNeovim(t *testing.T) {
 		return
 	}
 	run(t, env, nvim, "--headless", "--clean", "-n", "-S", script(t))
+}
+
+// zsh skips the test without zsh: the command line needs its integration.
+func zsh(t *testing.T) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("no zsh on MS-Windows")
+	}
+	if _, err := exec.LookPath("zsh"); err != nil {
+		t.Skip("no zsh")
+	}
+}
+
+func TestVimCommandLine(t *testing.T) {
+	vim := editor(t, "GODA_VIM", "vim")
+	zsh(t)
+	env := setup(t)
+	run(t, env, vim, "-N", "-u", "NONE", "-i", "NONE", "-n", "--not-a-term",
+		"-S", scenario(t, "command_line.vim"))
+}
+
+func TestNeovimCommandLine(t *testing.T) {
+	nvim := editor(t, "GODA_NVIM", "nvim")
+	zsh(t)
+	env := setup(t)
+	run(t, env, nvim, "--headless", "--clean", "-n", "-S",
+		scenario(t, "command_line.vim"))
 }
 
 // uiAttach builds the command uiattach (a module of its own: its

@@ -6,7 +6,9 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 
 	"github.com/Shougo/goda.vim/sdk"
@@ -29,6 +31,10 @@ type Params struct {
 	// shows are shown (the job runs in a shim of the binary,
 	// |goda-term-ui-terminal-images|).
 	Images bool `json:"images"`
+	// ShellIntegration loads the shell integration of the command line
+	// (|goda-term-ui-terminal-command-line|) into the shell of Command:
+	// zsh.
+	ShellIntegration bool `json:"shellIntegration"`
 	// PromptPattern is the prompt of the job (a Vim regexp): nextPrompt,
 	// executeLine, ... need it.
 	PromptPattern string `json:"promptPattern"`
@@ -141,7 +147,8 @@ func (t *instance) Redraw(ctx context.Context, h sdk.Host, a term.Args) error {
 		if len(p.Command) == 0 {
 			return fmt.Errorf("goda-term: the param \"command\" of the ui terminal is not set")
 		}
-		v, err := h.Call(ctx, "goda_term#ui#terminal#_new", withShim(ctx, h, p), cwd)
+		v, err := h.Call(ctx, "goda_term#ui#terminal#_new", withShim(ctx, h, p), cwd,
+			integration(p))
 		if err != nil {
 			return err
 		}
@@ -206,6 +213,19 @@ func (t *instance) cd(ctx context.Context, h sdk.Host, dir string) error {
 		return err
 	}
 	return h.Cmd(ctx, "let t:goda_term_ui_last_directory = "+vimString(dir))
+}
+
+// integration is the shell integration to load into the shell of p
+// (ShellIntegration): "zsh", or "".
+func integration(p Params) string {
+	if !p.ShellIntegration || len(p.Command) == 0 {
+		return ""
+	}
+	name := strings.TrimSuffix(filepath.Base(p.Command[0]), ".exe")
+	if name == "zsh" {
+		return name
+	}
+	return ""
 }
 
 func vimString(s string) string {

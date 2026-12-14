@@ -4,7 +4,8 @@ The UI `terminal` of
 [goda-term.vim](https://github.com/Shougo/goda-term.vim): a terminal job of
 Vim or Neovim (ddt-ui-terminal), with the images of the kitty graphics
 protocol that the job shows (Linux and macOS: see
-`:help goda-term-ui-terminal-images`).
+`:help goda-term-ui-terminal-images`), and the command line of zsh edited in
+Normal mode (see `:help goda-term-ui-terminal-command-line`).
 
 ## Requirements
 

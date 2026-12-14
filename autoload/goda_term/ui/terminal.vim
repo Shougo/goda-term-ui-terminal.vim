@@ -1,10 +1,23 @@
 " The Vim script of the UI "terminal": a terminal job of Vim or Neovim.
 
+" The directory of the plugin.
+const s:root = expand('<sfile>:p:h:h:h:h')
+
 " Start the job of {params} in a new buffer of the current window: {bufnr,
-" jobid, pid}.
-function! goda_term#ui#terminal#_new(params, cwd) abort
+" jobid, pid}.  {shell}: the shell integration to load ("zsh"), or "".
+function! goda_term#ui#terminal#_new(params, cwd, shell = '') abort
   call goda_term#ui#_split(a:params)
   let opts = extend(deepcopy(a:params.extraTermOptions), #{cwd: a:cwd})
+  " The directory of the command line (|goda-term-ui-terminal-command-line|).
+  let io = tempname()
+  call mkdir(io, 'p', 0o700)
+  let opts.env = extend(get(opts, 'env', {})->copy(), #{GODA_TERM_IO: io})
+  if a:shell ==# 'zsh'
+    if exists('$ZDOTDIR')
+      let opts.env.GODA_TERM_ZDOTDIR = $ZDOTDIR
+    endif
+    let opts.env.ZDOTDIR = s:root .. '/shell/zsh'
+  endif
   if has('nvim')
     " :terminal would replace the current buffer.
     enew
@@ -16,6 +29,7 @@ function! goda_term#ui#terminal#_new(params, cwd) abort
     let pid = buf > 0 ? job_info(term_getjob(buf)).process : -1
   endif
   let bufnr = bufnr('%')
+  call goda_term#ui#terminal#command_line#_init(bufnr, io)
   if has('nvim')
     if a:params.startInsert
       startinsert
@@ -46,12 +60,19 @@ function! s:watch_status(bufnr) abort
   call setbufvar(a:bufnr, 'goda_term_program_status_unseen', v:false)
   augroup goda-term-ui-terminal-status
     execute 'autocmd! * <buffer=' . a:bufnr . '>'
-    execute 'autocmd TermRequest <buffer=' . a:bufnr . '>'
-          \ 'call s:term_request(' . a:bufnr . ', v:termrequest)'
     execute 'autocmd BufEnter <buffer=' . a:bufnr . '>'
           \ 'call s:set_status(' . a:bufnr . ', getbufvar(' . a:bufnr
           \ . ', "goda_term_program_status"), v:false)'
   augroup END
+  " TermRequest: in Lua, the cursor of the request is in its data.
+  call v:lua.require('goda_term.ui.terminal.request').watch(a:bufnr,
+        \ 'goda-term-ui-terminal-status')
+endfunction
+
+" A request {request} of the terminal {bufnr} (Neovim), the cursor of the
+" terminal at {cursor}.
+function! goda_term#ui#terminal#_term_request(bufnr, request, cursor) abort
+  call s:term_request(a:bufnr, a:request, a:cursor)
 endfunction
 
 " Set the state, and tell goda-term.vim when it changed (its source term_tab
@@ -75,7 +96,7 @@ endfunction
 const s:status_reply = "\e]7501;?:states=idle,working,done,blocked,error"
       \ . ":kinds=permission,question,auth\e\\"
 
-function! s:term_request(bufnr, request) abort
+function! s:term_request(bufnr, request, cursor) abort
   " An APC of the shim (|goda-term-ui-terminal-images|).
   if a:request =~# '^\%(\e_\)\=G'
     call v:lua.require('goda_term.ui.terminal.image').send(a:bufnr,
@@ -85,6 +106,15 @@ function! s:term_request(bufnr, request) abort
   let shim = a:request->matchlist('^\%(\e_\)\=goda-term-shim;\(\w\+\)=\(.*\)')
   if !empty(shim)
     call goda_term#ui#terminal#image#shim(a:bufnr, shim[1], shim[2])
+    return
+  endif
+  " The shell integration (|goda-term-ui-terminal-command-line|).
+  let body = a:request->matchstr(
+        \ '^\%(\e]\)\=\%(1337;\)\=\zs\%(133;\a\|goda-term-\a\+\)$')
+  if body !=# ''
+    " (Neovim: the row of the buffer, the cell from 0.)
+    call goda_term#ui#terminal#command_line#_said(a:bufnr, body,
+          \ empty(a:cursor) ? [] : [a:cursor[0], a:cursor[1]])
     return
   endif
   " (With "ESC ]" or without.)
@@ -157,6 +187,19 @@ function! s:tcd(tabnr, dir) abort
     call win_execute(win_getid(tabpagewinnr(a:tabnr), a:tabnr),
           \ 'tcd ' . fnameescape(a:dir))
   endif
+endfunction
+
+" Vim: what the shell integration says by OSC 51 (|terminal-api|): Vim gives
+" no other OSC to Vim script.
+function! Tapi_goda_term_shell(bufnr, body) abort
+  if type(a:body) != v:t_string
+    return
+  endif
+  " The row of the buffer: the lines scrolled out of the screen, then the row
+  " of the screen; the cell from 0.
+  let [row, col] = term_getcursor(a:bufnr)[: 1]
+  call goda_term#ui#terminal#command_line#_said(a:bufnr, a:body,
+        \ [term_getscrolled(a:bufnr) + row, col - 1])
 endfunction
 
 " Vim: 'autoshelldir' changes the directory of the current window (:lcd) as
