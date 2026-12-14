@@ -53,11 +53,7 @@ endfunction
 
 " Normal mode in the terminal, its buffer as its screen is (Vim).
 function! s:normal() abort
-  if has('nvim')
-    stopinsert
-  else
-    call feedkeys("\<C-\>\<C-n>", 'xt')
-  endif
+  call feedkeys("\<C-\>\<C-n>", 'xt')
 endfunction
 
 " The cursor on {pattern} in the last prompt.
@@ -128,6 +124,40 @@ function! s:scenario() abort
   call s:wait('winnr("$") == 1')
   call s:send("\r")
   call s:wait('!empty(filter(s:lines(), {_, l -> l ==# "one three"}))')
+  call s:wait('s:st.prompt')
+
+  " cw: Insert mode goes on in the terminal, the cursor of the shell where
+  " the word was.
+  call s:send('echo aaa bbb ccc')
+  call s:wait('!empty(filter(s:lines(), {_, l -> l =~# "ccc"}))')
+  call s:normal()
+  call s:cursor('bbb')
+  " (Insert mode, until the window closes and Terminal-Job mode ends.)
+  call timer_start(300, {-> feedkeys("\<C-\>\<C-n>", 'n')})
+  call feedkeys('cw', 'xt!')
+  call s:check('cw: back in the terminal', [winnr('$'), bufnr('%')], [1, s:buf])
+  call s:send("X\r")
+  call s:wait('!empty(filter(s:lines(), {_, l -> l ==# "aaa X ccc"}))')
+  call s:wait('s:st.prompt')
+
+  " x and w, then <Esc>: the cursor of Normal mode where it was in the window.
+  call s:send('echo p q r')
+  call s:wait('!empty(filter(s:lines(), {_, l -> l =~# "q r"}))')
+  call s:normal()
+  call s:cursor('q')
+  let lnum = line('.')
+  nnoremap <buffer> x <Cmd>call goda_term#ui#terminal#command_line#edit('x')<CR>
+  call feedkeys("xw\<Esc>", 'xt')
+  call s:wait('!empty(filter(s:lines(), {_, l -> l =~# "^% echo p  r"}))')
+  " (The shell draws its command line again meanwhile; Vim redraws the
+  " terminal in Terminal-Job mode, by keys.)
+  sleep 200m
+  call feedkeys('', 'x')
+  sleep 200m
+  call s:check('cursor after <Esc>', [mode(), bufnr('%'), line('.'), col('.')],
+        \ ['n', s:buf, lnum, 11])
+  call s:send("\r")
+  call s:wait('!empty(filter(s:lines(), {_, l -> l ==# "p r"}))')
   call s:wait('s:st.prompt')
 
   " Outside the command line: the key as it is.

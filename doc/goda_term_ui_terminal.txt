@@ -86,7 +86,8 @@ Neovim) or below it (Vim: a popup window is not edited; the terminal keeps its
 size, 'termwinsize').  Its text goes back to the shell when:
 	Insert mode starts	then Terminal-Job mode goes on in the shell,
 				its cursor there
-	<Esc> in Normal mode	then Normal mode in the terminal
+	<Esc> in Normal mode	then Normal mode in the terminal, the cursor
+				where it was in the window
 	<CR> in Normal mode	the command line is executed
 	another window is entered
 <C-c> in Normal mode closes it, the command line of the shell as it was.

@@ -158,7 +158,7 @@ function! s:cursor_index(bufnr, first) abort
     return -1
   endif
   let cells = (lnum - row) * columns
-        \ + strdisplaywidth(getline('.')[: col('.') - 2]) - cell
+        \ + strdisplaywidth(strpart(getline('.'), 0, col('.') - 1)) - cell
   return s:char_index(a:first, cells)
 endfunction
 
@@ -195,7 +195,7 @@ endfunction
 " The index (characters) in {lines} joined with "\n" of [lnum, col].
 function! s:index(lines, lnum, col) abort
   let index = 0
-  for line in a:lines[: a:lnum - 2]
+  for line in a:lines[: a:lnum - 1][: -2]
     let index += strcharlen(line) + 1
   endfor
   let line = a:lines[a:lnum - 1]
@@ -295,9 +295,11 @@ function! goda_term#ui#terminal#command_line#_finish(buf, how) abort
   if empty(ctx) || ctx.done
     return
   endif
+  let lines = getbufline(a:buf, 1, '$')
+  let [lnum, col] = getcurpos(ctx.win)[1 : 2]
+  " The cursor in the terminal: the cells before it, in the first line.
+  let ctx.cells = lnum == 1 ? strdisplaywidth(strpart(lines[0], 0, col - 1)) : -1
   if a:how !=# 'discard'
-    let lines = getbufline(a:buf, 1, '$')
-    let [lnum, col] = getcurpos(ctx.win)[1 : 2]
     if !s:apply(ctx.bufnr, join(lines, "\n"), s:index(lines, lnum, col),
           \ a:how ==# 'execute' ? 'rx' : 'r')
       call s:warn('the shell did not take the command line'
@@ -336,7 +338,57 @@ function! s:close(ctx, how) abort
       stopinsert
     endif
     call feedkeys('i', 'n')
+  elseif (a:how ==# 'normal' || a:how ==# 'discard') && a:ctx.cells >= 0
+    if !has('nvim')
+      " Vim shows the command line of the shell in Terminal-Job mode.
+      call goda_term#ui#terminal#_redraw(a:ctx.bufnr)
+    endif
+    call s:pin(a:ctx.bufnr, a:ctx.term_win, a:ctx.cells)
   endif
+endfunction
+
+" The cursor of the window {winid} of the terminal {bufnr} at {cells} from
+" the start of the command line, in Normal mode: again for a moment, as the
+" shell draws its command line again (Vim: and goes back to the cursor of
+" the job when it is redrawn).
+function! s:pin(bufnr, winid, cells) abort
+  let st = getbufvar(a:bufnr, 'goda_term_ui_terminal_shell', {})
+  if empty(get(st, 'start', []))
+    return
+  endif
+  let columns = s:columns(a:bufnr)
+  let total = st.start[1] + a:cells
+  let pin = #{bufnr: a:bufnr, winid: a:winid,
+        \ lnum: st.start[0] + total / columns, cell: total % columns}
+  call s:set_pin(pin)
+  let pin.timer = timer_start(20, {t -> s:set_pin(pin)}, #{repeat: 25})
+endfunction
+
+function! s:set_pin(pin) abort
+  if winbufnr(a:pin.winid) != a:pin.bufnr || mode() !=# 'n'
+        \ || win_getid() != a:pin.winid
+    return
+  endif
+  let line = get(getbufline(a:pin.bufnr, a:pin.lnum), 0, '')
+  let col = s:cell_to_byte(line, a:pin.cell)
+  if [line('.'), col('.')] != [a:pin.lnum, col + 1]
+    call cursor(a:pin.lnum, col + 1)
+  endif
+endfunction
+
+" The byte index of the cell {cell} (from 0) in {line}.
+function! s:cell_to_byte(line, cell) abort
+  let width = 0
+  let byte = 0
+  for c in split(a:line, '\zs')
+    if width >= a:cell
+      return byte
+    endif
+    let width += strdisplaywidth(c, width)
+    let byte += len(c)
+  endfor
+  " (Beyond the text: its end.)
+  return max([0, len(a:line) - 1])
 endfunction
 
 function! s:warn(msg) abort

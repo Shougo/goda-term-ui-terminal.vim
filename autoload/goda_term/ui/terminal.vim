@@ -13,7 +13,8 @@ function! goda_term#ui#terminal#_new(params, cwd, shell = '') abort
   call mkdir(io, 'p', 0o700)
   let opts.env = extend(get(opts, 'env', {})->copy(), #{GODA_TERM_IO: io})
   if a:shell ==# 'zsh'
-    if exists('$ZDOTDIR')
+    " (An empty one is the home directory, as unset.)
+    if $ZDOTDIR !=# ''
       let opts.env.GODA_TERM_ZDOTDIR = $ZDOTDIR
     endif
     let opts.env.ZDOTDIR = s:root .. '/shell/zsh'
