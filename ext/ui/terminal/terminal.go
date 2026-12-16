@@ -4,9 +4,11 @@ package terminal
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"sync"
@@ -30,7 +32,7 @@ type Params struct {
 	// Images: the images of the kitty graphics protocol that the job
 	// shows are shown (the job runs in a shim of the binary,
 	// |goda-term-ui-terminal-images|).
-	Images bool `json:"images"`
+	Images *bool `json:"images"`
 	// ShellIntegration loads the shell integration of the command line
 	// (|goda-term-ui-terminal-command-line|) into the shell of Command:
 	// zsh.
@@ -55,7 +57,7 @@ func DefaultParams() Params {
 		Command:          []string{},
 		ExtraTermOptions: map[string]any{},
 		FloatingBorder:   "",
-		Images:           true,
+		Images:           new(true),
 		WinCol:           50,
 		WinHeight:        15,
 		WinRow:           20,
@@ -63,16 +65,28 @@ func DefaultParams() Params {
 	}
 }
 
-type ui struct{}
+type ui struct{ p Params }
 
-// New returns the UI.
-func New() term.UI { return ui{} }
+// New returns the UI with p, its params in the binary, over DefaultParams
+// (the zero fields of p are the defaults): the uiParams of the options go
+// over them.
+func New(p Params) term.UI {
+	v, def := reflect.ValueOf(&p).Elem(), reflect.ValueOf(DefaultParams())
+	for i := range v.NumField() {
+		if f := v.Field(i); f.IsZero() {
+			f.Set(def.Field(i))
+		}
+	}
+	return ui{p}
+}
 
 func (ui) Name() string { return "terminal" }
 
-func (ui) New() term.Instance { return &instance{bufnr: -1, jobid: -1, pid: -1} }
+func (u ui) New() term.Instance { return &instance{p: u.p, bufnr: -1, jobid: -1, pid: -1} }
 
 type instance struct {
+	// p are the params of New.
+	p                 Params
 	mu                sync.Mutex
 	bufnr, jobid, pid int
 }
@@ -83,7 +97,18 @@ func (t *instance) state() (bufnr, jobid, pid int) {
 	return t.bufnr, t.jobid, t.pid
 }
 
-func params(a term.Args) (Params, error) { return term.DecodeParams(a.Params, DefaultParams()) }
+func (t *instance) params(a term.Args) (Params, error) {
+	// A copy of those of New: the uiParams go over their maps.
+	b, err := json.Marshal(t.p)
+	if err != nil {
+		return t.p, err
+	}
+	var p Params
+	if err := json.Unmarshal(b, &p); err != nil {
+		return t.p, err
+	}
+	return term.DecodeParams(a.Params, p)
+}
 
 // toInt is the integer of a number from the editor, -1 for another value.
 func toInt(v any) int {
@@ -99,7 +124,7 @@ func isDir(p string) bool {
 }
 
 func (t *instance) Redraw(ctx context.Context, h sdk.Host, a term.Args) error {
-	p, err := params(a)
+	p, err := t.params(a)
 	if err != nil {
 		return err
 	}
@@ -173,7 +198,7 @@ func (t *instance) current(ctx context.Context, h sdk.Host) (bool, error) {
 }
 
 func (t *instance) GetInput(ctx context.Context, h sdk.Host, a term.Args) (string, error) {
-	p, err := params(a)
+	p, err := t.params(a)
 	if err != nil {
 		return "", err
 	}
@@ -258,7 +283,7 @@ func (t *instance) commandLine(ctx context.Context, h sdk.Host, p Params) (strin
 func (t *instance) Actions() map[string]term.Action {
 	withParams := func(f func(context.Context, sdk.Host, Params, term.Params) error) term.Action {
 		return func(ctx context.Context, h sdk.Host, a term.Args, ap term.Params) error {
-			p, err := params(a)
+			p, err := t.params(a)
 			if err != nil {
 				return err
 			}

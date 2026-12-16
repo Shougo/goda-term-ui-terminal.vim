@@ -18,7 +18,18 @@ Add it to the configuration of goda-term.vim:
 ```go
 import "github.com/Shougo/goda-term-ui-terminal.vim/ext/ui/terminal"
 
-b.AddUI(terminal.New())
+b.AddUI(terminal.New(terminal.Params{}))
+```
+
+The params given to New are those of the binary, over the defaults (a zero
+field is the default); the uiParams of the options go over them:
+
+```go
+b.AddUI(terminal.New(terminal.Params{
+	Command:          []string{"zsh"},
+	ShellIntegration: true,
+	Images:           new(false),
+}))
 ```
 
 Then:

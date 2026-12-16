@@ -31,7 +31,7 @@ type imageInfo struct {
 // withShim is p with its command in the shim, when the editor shows
 // images: the binary, then the command.
 func withShim(ctx context.Context, h sdk.Host, p Params) Params {
-	if !p.Images || !shim.Supported() {
+	if p.Images == nil || !*p.Images || !shim.Supported() {
 		return p
 	}
 	v, err := h.Call(ctx, "goda_term#ui#terminal#_image_info")
