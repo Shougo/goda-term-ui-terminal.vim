@@ -110,7 +110,10 @@ are not in it.
 On Linux and macOS, the job runs in a shim: the binary of goda-term itself in
 a hidden mode (with the environment variable GODA_TERM_IMAGE_SHIM), in a
 pseudo terminal of its own.  It reads the output of the job for the editor:
-the images (|goda-term-ui-terminal-images|).  The job runs as it is with the
+the images (|goda-term-ui-terminal-images|), and in Vim, which gives no OSC
+of a terminal to Vim script, the OSC 7501 (|b:goda_term_program_status|): it
+gives them to Vim by OSC 51 (|terminal-api|), and answers the query of OSC
+7501 itself.  The job runs as it is with the
 param |goda-term-ui-terminal-param-shim| v:false, and on MS-Windows.
 
                                               *goda-term-ui-terminal-images*
@@ -236,8 +239,8 @@ b:goda_term_program_status
 		"blocked" and "error"; "clear" makes it empty.  The query
 		"ESC ] 7501 ; ? ST" is answered.  The source term_tab of
 		goda-term.vim shows it (|goda-term-goda-fi-term_tab|).
-		Neovim only: Vim does not give the OSC of a terminal to Vim
-		script.
+		Vim: in the shim (|goda-term-ui-terminal-shim|), as Vim does
+		not give the OSC of a terminal to Vim script.
 
                                                *b:goda_term_ui_terminal_shell*
 b:goda_term_ui_terminal_shell

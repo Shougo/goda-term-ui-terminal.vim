@@ -42,8 +42,11 @@ function! goda_term#ui#terminal#_new(params, cwd, shell = '') abort
     startinsert
   endif
   call s:init_options(bufnr)
+  call s:watch_status(bufnr)
   if has('nvim') && exists('##TermRequest')
-    call s:watch_status(bufnr)
+    " TermRequest: in Lua, the cursor of the request is in its data.
+    call v:lua.require('goda_term.ui.terminal.request').watch(bufnr,
+          \ 'goda-term-ui-terminal-status')
   elseif exists('+autoshelldir')
     call s:watch_dir()
   endif
@@ -54,8 +57,8 @@ endfunction
 " ("ESC ] 7501 ; state=done:app=claude ST"): its pairs in
 " b:goda_term_program_status ({}: none, or "state=clear"), and whether it
 " was said while the buffer was not shown in the current tab page in
-" b:goda_term_program_status_unseen (until it is entered). Neovim only:
-" Vim gives no OSC of a terminal to Vim script.
+" b:goda_term_program_status_unseen (until it is entered). Vim gives no OSC
+" of a terminal to Vim script: the shim does (Tapi_goda_term_osc()).
 function! s:watch_status(bufnr) abort
   call setbufvar(a:bufnr, 'goda_term_program_status', {})
   call setbufvar(a:bufnr, 'goda_term_program_status_unseen', v:false)
@@ -65,9 +68,6 @@ function! s:watch_status(bufnr) abort
           \ 'call s:set_status(' . a:bufnr . ', getbufvar(' . a:bufnr
           \ . ', "goda_term_program_status"), v:false)'
   augroup END
-  " TermRequest: in Lua, the cursor of the request is in its data.
-  call v:lua.require('goda_term.ui.terminal.request').watch(a:bufnr,
-        \ 'goda-term-ui-terminal-status')
 endfunction
 
 " A request {request} of the terminal {bufnr} (Neovim), the cursor of the
@@ -190,17 +190,31 @@ function! s:tcd(tabnr, dir) abort
   endif
 endfunction
 
+" Vim: an OSC of the job {body} (without "ESC ]" and its end), that the
+" shim gives by OSC 51 (|goda-term-ui-terminal-shim|), as Vim gives no OSC of
+" a terminal to Vim script.
+function! Tapi_goda_term_osc(bufnr, body) abort
+  if type(a:body) != v:t_string
+    return
+  endif
+  call s:term_request(a:bufnr, "\e]" . a:body, s:vim_cursor(a:bufnr))
+endfunction
+
+" Vim: the cursor of the terminal {bufnr}: the row of the buffer (the lines
+" scrolled out of the screen, then the row of the screen), the cell from 0.
+function! s:vim_cursor(bufnr) abort
+  let [row, col] = term_getcursor(a:bufnr)[: 1]
+  return [term_getscrolled(a:bufnr) + row, col - 1]
+endfunction
+
 " Vim: what the shell integration says by OSC 51 (|terminal-api|): Vim gives
 " no other OSC to Vim script.
 function! Tapi_goda_term_shell(bufnr, body) abort
   if type(a:body) != v:t_string
     return
   endif
-  " The row of the buffer: the lines scrolled out of the screen, then the row
-  " of the screen; the cell from 0.
-  let [row, col] = term_getcursor(a:bufnr)[: 1]
   call goda_term#ui#terminal#command_line#_said(a:bufnr, a:body,
-        \ [term_getscrolled(a:bufnr) + row, col - 1])
+        \ s:vim_cursor(a:bufnr))
 endfunction
 
 " Vim: 'autoshelldir' changes the directory of the current window (:lcd) as

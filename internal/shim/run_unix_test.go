@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -172,5 +173,23 @@ func TestShimGVim(t *testing.T) {
 	}
 	if gvimMarker(112*112+113) != "\U0010EEEÉ́́" {
 		t.Errorf("%q", gvimMarker(112*112+113))
+	}
+}
+
+// Vim: the OSC relayed after themselves, and the query of OSC 7501
+// answered in the input of the job.
+func TestShimOSC(t *testing.T) {
+	n := len(statusReply)
+	out := shimEnv(t, []string{EnvEditor + "=vim"}, `printf '\033]7501;state=working\033\\'
+stty -echo -icanon min 1; printf '\033]7501;?\033\\'
+echo "reply: $(head -c `+strconv.Itoa(n)+` | tr '\033' E)"`)
+	want := "\x1b]7501;state=working\x1b\\\x1b]51;[\"call\",\"Tapi_goda_term_osc\",\"7501;state=working\"]\x07"
+	if !strings.Contains(out, want) || strings.Contains(out, "\"7501;?\"") ||
+		!strings.Contains(out, "reply: E]7501;?:states=") {
+		t.Errorf("%q", out)
+	}
+	// Neovim gets them itself.
+	if out := shimEnv(t, []string{EnvEditor + "=nvim"}, `printf '\033]9;hi\007'`); strings.Contains(out, "Tapi_goda_term_osc") {
+		t.Errorf("nvim: %q", out)
 	}
 }

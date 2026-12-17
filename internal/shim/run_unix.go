@@ -141,6 +141,10 @@ func Run(args []string) int {
 	// The keys.
 	go func() { _, _ = io.Copy(master, os.Stdin) }()
 
+	// Vim: the OSC of the job, which it does not give to Vim script.
+	var osc oscScanner
+	relay := w.editor == "vim" || w.editor == "gvim"
+
 	buf := make([]byte, 64*1024)
 	for {
 		n, err := master.Read(buf)
@@ -154,6 +158,11 @@ func Run(args []string) int {
 				for _, r := range responses {
 					_, _ = master.Write([]byte(r))
 				}
+			}
+			if relay {
+				out = osc.scan(out, func(body string) string {
+					return w.relayOSC(body, func(r string) { _, _ = master.Write([]byte(r)) })
+				})
 			}
 			if _, werr := os.Stdout.Write(out); werr != nil {
 				break
