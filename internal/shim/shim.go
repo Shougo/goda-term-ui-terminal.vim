@@ -4,9 +4,9 @@
 // drops the APC of the protocol, and that of Neovim gives it to TermRequest
 // but does not move its cursor down over the image.
 //
-// The shim reads the output of the command (internal/kitty), answers its
-// graphics queries and the size of a cell (CSI 14t, 16t, 18t, and the
-// pixels of its terminal for TIOCGWINSZ), and writes each image as the
+// The shim reads the output of the command (goda-term.vim's kitty),
+// answers its graphics queries and the size of a cell (CSI 14t, 16t, 18t,
+// and the pixels of its terminal for TIOCGWINSZ), and writes each image as the
 // Unicode placeholders of the protocol: text, that the terminal of the
 // editor keeps, scrolls and clips as any other. The image itself goes to
 // the editor, which sends it to its own terminal as a virtual placement
@@ -31,7 +31,7 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"github.com/Shougo/goda-term-ui-terminal.vim/internal/kitty"
+	"github.com/Shougo/goda-term.vim/kitty"
 )
 
 // The environment of the shim, given by the UI: EnvEditor is "nvim",
