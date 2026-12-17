@@ -155,6 +155,29 @@ function! s:terminal() abort
               \ "printf '\\033]7501;state=clear\\033\\\\'"})
         call s:wait('empty(b:goda_term_program_status)')
       endif
+      " The notifications (OSC 9, 777): to the autocommand, or a message.
+      if has('nvim') ? exists('##TermRequest') : !has('win32')
+        let s:notifications = []
+        augroup test-notification
+          autocmd User GodaTermUiTerminalNotification
+                \ call add(s:notifications, g:goda_term_ui_terminal_notification)
+        augroup END
+        call goda_term#ui#do_action('send', #{str:
+              \ "printf '\\033]9;hi there\\007\\033]9;4;1;50\\007"
+              \ . "\\033]777;notify;T;the body\\033\\\\'"})
+        call s:wait('len(s:notifications) >= 2')
+        call s:check('notifications', s:notifications, [
+              \ #{bufnr: s:buf, title: '', body: 'hi there'},
+              \ #{bufnr: s:buf, title: 'T', body: 'the body'}])
+        augroup test-notification
+          autocmd!
+        augroup END
+        call s:errmsgs()
+        call goda_term#ui#do_action('send', #{str:
+              \ "printf '\\033]9;said\\007'; echo notified"})
+        call s:wait('!empty(s:lines(''^notified$''))')
+        call s:check('notification message', s:errmsgs() =~# 'said', v:true)
+      endif
       " The directory the shell says by OSC 7: the tab page goes there
       " (Vim: with 'autoshelldir').
       if has('nvim') ? exists('##TermRequest') : exists('+autoshelldir')

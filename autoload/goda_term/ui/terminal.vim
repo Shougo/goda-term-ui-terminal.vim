@@ -118,6 +118,18 @@ function! s:term_request(bufnr, request, cursor) abort
           \ empty(a:cursor) ? [] : [a:cursor[0], a:cursor[1]])
     return
   endif
+  " A notification (|goda-term-ui-terminal-notifications|): OSC 9 (but the
+  " commands of ConEmu, "9;4;..."), OSC 777.
+  let m = a:request->matchlist('^\%(\e]\)\=9;\(\_.*\)')
+  if !empty(m) && m[1] !~# '^\d\+\%(;\|$\)'
+    call s:notify(a:bufnr, '', m[1])
+    return
+  endif
+  let m = a:request->matchlist('^\%(\e]\)\=777;notify;\([^;]*\);\(\_.*\)')
+  if !empty(m)
+    call s:notify(a:bufnr, m[1], m[2])
+    return
+  endif
   " (With "ESC ]" or without.)
   let url = a:request->matchstr('^\%(\e]\)\=7;\zsfile://.*')
   if url !=# ''
@@ -145,6 +157,27 @@ function! s:term_request(bufnr, request, cursor) abort
   " (A Boolean as said in the doc: "&&" gives a Number.)
   call s:set_status(a:bufnr, status,
         \ !empty(status) && bufwinid(a:bufnr) < 0 ? v:true : v:false)
+endfunction
+
+" The notification {title} and {body} of the job of the terminal {bufnr}:
+" to the autocommand User GodaTermUiTerminalNotification, with
+" g:goda_term_ui_terminal_notification; without one, a message.
+function! s:notify(bufnr, title, body) abort
+  if a:title ==# '' && a:body ==# ''
+    return
+  endif
+  let g:goda_term_ui_terminal_notification =
+        \ #{bufnr: a:bufnr, title: a:title, body: a:body}
+  if exists('#User#GodaTermUiTerminalNotification')
+    doautocmd <nomodeline> User GodaTermUiTerminalNotification
+    return
+  endif
+  let msg = strtrans((a:title !=# '' ? a:title . ': ' : '') . a:body)
+  if has('nvim')
+    call luaeval('vim.notify(_A, vim.log.levels.INFO, {title = "goda-term"})', msg)
+  else
+    echomsg msg
+  endif
 endfunction
 
 " The directory of the shell in the terminal {bufnr}, as it says by OSC 7

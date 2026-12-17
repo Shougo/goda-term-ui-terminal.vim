@@ -148,6 +148,21 @@ in GVim the placeholders that a command writes itself (kitten icat in tmux).
 Without images (|goda-term-ui-terminal-params| images), the output goes as
 it is.
 
+                                      *goda-term-ui-terminal-notifications*
+                                          *User_GodaTermUiTerminalNotification*
+The notifications of the job, by OSC 9 ("ESC ] 9 ; {body} ST", of iTerm2) and
+OSC 777 ("ESC ] 777 ; notify ; {title} ; {body} ST", of rxvt), are messages
+(|vim.notify()| in Neovim).  With an autocommand of the |User| event
+"GodaTermUiTerminalNotification", they go to it instead, in
+|g:goda_term_ui_terminal_notification|: >vim
+	autocmd User GodaTermUiTerminalNotification
+	      \ call job_start(['notify-send',
+	      \   g:goda_term_ui_terminal_notification.title ?? 'goda-term',
+	      \   g:goda_term_ui_terminal_notification.body])
+<
+Vim: in the shim (|goda-term-ui-terminal-shim|), as Vim does not give the
+OSC of a terminal to Vim script.
+
 PARAMS                                           *goda-term-ui-terminal-params*
 
 command			(string[])
@@ -261,6 +276,12 @@ b:goda_term_terminal_cwd
 b:goda_term_ui_terminal_pid
 		The process of the job when it runs in the shim
 		(|goda-term-ui-terminal-shim|): that of the job is the shim's.
+
+                                   *g:goda_term_ui_terminal_notification*
+g:goda_term_ui_terminal_notification
+		The last notification of a job
+		(|goda-term-ui-terminal-notifications|): a dictionary of
+		"bufnr" (its terminal), "title" ("" for OSC 9) and "body".
 
                                          *b:goda_term_program_status_unseen*
 b:goda_term_program_status_unseen
