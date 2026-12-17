@@ -109,6 +109,11 @@ function! s:term_request(bufnr, request, cursor) abort
     call goda_term#ui#terminal#image#shim(a:bufnr, shim[1], shim[2])
     return
   endif
+  " The marks of the prompt (OSC 133).
+  let mark = a:request->matchstr('^\%(\e]\)\=133;\zs\a')
+  if mark !=# ''
+    call s:prompt_mark(a:bufnr, mark)
+  endif
   " The shell integration (|goda-term-ui-terminal-command-line|).
   let body = a:request->matchstr(
         \ '^\%(\e]\)\=\%(1337;\)\=\zs\%(133;\a\|goda-term-\a\+\)$')
@@ -116,6 +121,12 @@ function! s:term_request(bufnr, request, cursor) abort
     " (Neovim: the row of the buffer, the cell from 0.)
     call goda_term#ui#terminal#command_line#_said(a:bufnr, body,
           \ empty(a:cursor) ? [] : [a:cursor[0], a:cursor[1]])
+    return
+  endif
+  " The progress of ConEmu (OSC 9;4): the state of the program.
+  let m = a:request->matchlist('^\%(\e]\)\=9;4\%(;\(\d*\)\%(;\(\d*\)\)\=\)\=;\=$')
+  if !empty(m)
+    call s:progress(a:bufnr, str2nr(m[1]), m[2])
     return
   endif
   " A notification (|goda-term-ui-terminal-notifications|): OSC 9 (but the
@@ -154,9 +165,56 @@ function! s:term_request(bufnr, request, cursor) abort
   if get(status, 'state', '') ==# 'clear'
     let status = {}
   endif
+  " Said by OSC 7501: OSC 9;4 is not looked at until "clear" or the next
+  " prompt.
+  call setbufvar(a:bufnr, 'goda_term_ui_terminal_status_said', !empty(status))
+  call setbufvar(a:bufnr, 'goda_term_ui_terminal_progress', v:false)
   " (A Boolean as said in the doc: "&&" gives a Number.)
   call s:set_status(a:bufnr, status,
         \ !empty(status) && bufwinid(a:bufnr) < 0 ? v:true : v:false)
+endfunction
+
+" The progress of ConEmu ("ESC ] 9 ; 4 ; {state} ; {progress} ST") in the
+" terminal {bufnr}, as the state of the program (b:goda_term_program_status):
+" 1 working with its {progress} (a percentage), 2 error, 3 working, 4
+" (paused) blocked, 0 (removed) none.  Not while the program says its state
+" by OSC 7501.
+function! s:progress(bufnr, state, progress) abort
+  if getbufvar(a:bufnr, 'goda_term_ui_terminal_status_said', v:false)
+    return
+  endif
+  let progress = a:progress ==# '' ? {}
+        \ : #{progress: string(min([max([str2nr(a:progress), 0]), 100]))}
+  if a:state == 1
+    let status = extend(#{state: 'working'}, progress ?? #{progress: '0'})
+  elseif a:state == 2
+    let status = extend(#{state: 'error'}, progress)
+  elseif a:state == 3
+    let status = #{state: 'working'}
+  elseif a:state == 4
+    let status = extend(#{state: 'blocked'}, progress)
+  elseif getbufvar(a:bufnr, 'goda_term_ui_terminal_progress', v:false)
+    let status = {}
+  else
+    return
+  endif
+  call setbufvar(a:bufnr, 'goda_term_ui_terminal_progress', !empty(status))
+  call s:set_status(a:bufnr, status,
+        \ !empty(status) && bufwinid(a:bufnr) < 0 ? v:true : v:false)
+endfunction
+
+" The mark {mark} of the prompt (OSC 133) in the terminal {bufnr}: "A" its
+" start.
+function! s:prompt_mark(bufnr, mark) abort
+  if a:mark !=# 'A'
+    return
+  endif
+  " A new program: OSC 9;4 again, and the state of its progress is gone.
+  call setbufvar(a:bufnr, 'goda_term_ui_terminal_status_said', v:false)
+  if getbufvar(a:bufnr, 'goda_term_ui_terminal_progress', v:false)
+    call setbufvar(a:bufnr, 'goda_term_ui_terminal_progress', v:false)
+    call s:set_status(a:bufnr, {}, v:false)
+  endif
 endfunction
 
 " The notification {title} and {body} of the job of the terminal {bufnr}:
@@ -245,6 +303,9 @@ endfunction
 function! Tapi_goda_term_shell(bufnr, body) abort
   if type(a:body) != v:t_string
     return
+  endif
+  if a:body =~# '^133;\a'
+    call s:prompt_mark(a:bufnr, a:body[4])
   endif
   call goda_term#ui#terminal#command_line#_said(a:bufnr, a:body,
         \ s:vim_cursor(a:bufnr))

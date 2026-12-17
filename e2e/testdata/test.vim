@@ -154,6 +154,29 @@ function! s:terminal() abort
         call goda_term#ui#do_action('send', #{str:
               \ "printf '\\033]7501;state=clear\\033\\\\'"})
         call s:wait('empty(b:goda_term_program_status)')
+        " The progress of ConEmu (OSC 9;4), until OSC 7501 or a prompt.
+        call goda_term#ui#do_action('send', #{str:
+              \ "printf '\\033]9;4;1;42\\007'"})
+        call s:wait('get(b:goda_term_program_status, "progress", "") ==# "42"')
+        call s:check('progress', b:goda_term_program_status,
+              \ #{state: 'working', progress: '42'})
+        call goda_term#ui#do_action('send', #{str:
+              \ "printf '\\033]9;4;0\\007'"})
+        call s:wait('empty(b:goda_term_program_status)')
+        call goda_term#ui#do_action('send', #{str:
+              \ "printf '\\033]9;4;2\\007'"})
+        call s:wait('get(b:goda_term_program_status, "state", "") ==# "error"')
+        call goda_term#ui#do_action('send', #{str:
+              \ "printf '\\033]133;A\\007'"})
+        call s:wait('empty(b:goda_term_program_status)')
+        call goda_term#ui#do_action('send', #{str:
+              \ "printf '\\033]7501;state=done\\033\\\\\\033]9;4;3\\007'; echo progressed"})
+        call s:wait('!empty(s:lines(''^progressed$''))')
+        call s:check('progress after OSC 7501', b:goda_term_program_status,
+              \ #{state: 'done'})
+        call goda_term#ui#do_action('send', #{str:
+              \ "printf '\\033]7501;state=clear\\033\\\\\\033]133;A\\007'"})
+        call s:wait('empty(b:goda_term_program_status)')
       endif
       " The notifications (OSC 9, 777): to the autocommand, or a message.
       if has('nvim') ? exists('##TermRequest') : !has('win32')

@@ -252,7 +252,13 @@ b:goda_term_program_status
 		of its pairs, such as `{'state': 'blocked', 'kind':
 		'permission'}`.  The states are "idle", "working", "done",
 		"blocked" and "error"; "clear" makes it empty.  The query
-		"ESC ] 7501 ; ? ST" is answered.  The source term_tab of
+		"ESC ] 7501 ; ? ST" is answered.
+		The progress of ConEmu ("ESC ] 9 ; 4 ; {st} ; {pr} ST", as
+		Claude Code and some build tools say it) is a state too, until
+		the program says one by OSC 7501 (until "clear") or the shell
+		its next prompt (OSC 133 A, which clears it): {st} 1 "working" with "progress"
+		{pr} (a percentage, a string), 2 "error", 3 "working" (no
+		percentage), 4 (paused) "blocked", 0 none.  The source term_tab of
 		goda-term.vim shows it (|goda-term-goda-fi-term_tab|).
 		Vim: in the shim (|goda-term-ui-terminal-shim|), as Vim does
 		not give the OSC of a terminal to Vim script.
