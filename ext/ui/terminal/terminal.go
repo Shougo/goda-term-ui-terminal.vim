@@ -293,12 +293,13 @@ func (t *instance) Actions() map[string]term.Action {
 			return f(ctx, h, p, ap)
 		}
 	}
+	// The prompts said by OSC 133, or else those of the prompt pattern.
 	search := func(flags string) term.Action {
 		return withParams(func(ctx context.Context, h sdk.Host, p Params, _ term.Params) error {
-			if ok, err := t.current(ctx, h); err != nil || !ok || p.PromptPattern == "" {
+			if ok, err := t.current(ctx, h); err != nil || !ok {
 				return err
 			}
-			_, err := h.Call(ctx, "goda_term#ui#_search_prompt", p.PromptPattern, flags)
+			_, err := h.Call(ctx, "goda_term#ui#terminal#_search_prompt", p.PromptPattern, flags)
 			return err
 		})
 	}

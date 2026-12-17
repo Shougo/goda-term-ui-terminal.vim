@@ -112,7 +112,7 @@ function! s:term_request(bufnr, request, cursor) abort
   " The marks of the prompt (OSC 133).
   let mark = a:request->matchstr('^\%(\e]\)\=133;\zs\a')
   if mark !=# ''
-    call s:prompt_mark(a:bufnr, mark)
+    call s:prompt_mark(a:bufnr, mark, a:cursor)
   endif
   " The shell integration (|goda-term-ui-terminal-command-line|).
   let body = a:request->matchstr(
@@ -203,9 +203,13 @@ function! s:progress(bufnr, state, progress) abort
         \ !empty(status) && bufwinid(a:bufnr) < 0 ? v:true : v:false)
 endfunction
 
-" The mark {mark} of the prompt (OSC 133) in the terminal {bufnr}: "A" its
-" start.
-function! s:prompt_mark(bufnr, mark) abort
+" The mark {mark} of the prompt (OSC 133) in the terminal {bufnr}, the
+" cursor of the terminal at {cursor} ([row of the buffer, cell from 0]): "A"
+" its start, "B" that of the command line.
+function! s:prompt_mark(bufnr, mark, cursor) abort
+  if (a:mark ==# 'A' || a:mark ==# 'B') && len(a:cursor) >= 2 && a:cursor[0] >= 1
+    call s:add_prompt(a:bufnr, a:mark, a:cursor[0], a:cursor[1])
+  endif
   if a:mark !=# 'A'
     return
   endif
@@ -215,6 +219,125 @@ function! s:prompt_mark(bufnr, mark) abort
     call setbufvar(a:bufnr, 'goda_term_ui_terminal_progress', v:false)
     call s:set_status(a:bufnr, {}, v:false)
   endif
+endfunction
+
+" The prompts of each terminal, by OSC 133 (|goda-term-ui-terminal-prompts|):
+" where its command line starts (B), or the prompt (A) when the shell does
+" not say it.  Neovim: extmarks, that follow the lines (the scrollback cut),
+" and b:goda_term_ui_terminal_prompt_cells, the cells of their columns (by
+" their ids).  Vim: b:goda_term_ui_terminal_prompts, #{lnum, cell, text:
+" the prompt before the cell}, the text to see whether the line is still
+" there (or where it went, s:prompts()).  b:goda_term_ui_terminal_prompt_open:
+" the last is an A, that the next B moves.
+if has('nvim')
+  let s:prompt_ns = nvim_create_namespace('goda_term.ui.terminal.prompt')
+endif
+
+function! s:add_prompt(bufnr, mark, lnum, cell) abort
+  let open = getbufvar(a:bufnr, 'goda_term_ui_terminal_prompt_open', v:false)
+  call setbufvar(a:bufnr, 'goda_term_ui_terminal_prompt_open', a:mark ==# 'A')
+  if has('nvim')
+    let cells = getbufvar(a:bufnr, 'goda_term_ui_terminal_prompt_cells', {})
+    let opts = #{right_gravity: v:false}
+    if a:mark ==# 'B' && open
+      let opts.id = get(getbufvar(a:bufnr, 'goda_term_ui_terminal_prompt_last', {}), 'id', 0)
+      if opts.id == 0
+        call remove(opts, 'id')
+      endif
+    endif
+    try
+      let id = nvim_buf_set_extmark(a:bufnr, s:prompt_ns, a:lnum - 1, 0, opts)
+    catch
+      " (Not a line of the buffer.)
+      return
+    endtry
+    let cells[id] = a:cell
+    call setbufvar(a:bufnr, 'goda_term_ui_terminal_prompt_cells', cells)
+    call setbufvar(a:bufnr, 'goda_term_ui_terminal_prompt_last', #{id: id})
+    return
+  endif
+  let prompts = getbufvar(a:bufnr, 'goda_term_ui_terminal_prompts', [])
+  let row = a:lnum - term_getscrolled(a:bufnr)
+  let line = row >= 1 ? term_getline(a:bufnr, row) : ''
+  let prompt = #{lnum: a:lnum, cell: a:cell, text: s:cells(line, a:cell)}
+  if a:mark ==# 'B' && open && !empty(prompts)
+    let prompts[-1] = prompt
+  else
+    call add(prompts, prompt)
+  endif
+  call setbufvar(a:bufnr, 'goda_term_ui_terminal_prompts', prompts)
+endfunction
+
+" The characters of {line} in its first {cells} cells.
+function! s:cells(line, cells) abort
+  let text = ''
+  for c in split(a:line, '\zs')
+    if strdisplaywidth(text . c) > a:cells
+      break
+    endif
+    let text .= c
+  endfor
+  return text
+endfunction
+
+" The prompts of the terminal {bufnr} still there: [[lnum, cell]...], in
+" the order of the lines.
+function! s:prompts(bufnr) abort
+  if has('nvim')
+    let cells = getbufvar(a:bufnr, 'goda_term_ui_terminal_prompt_cells', {})
+    return nvim_buf_get_extmarks(a:bufnr, s:prompt_ns, 0, -1, {})
+          \ ->map({_, m -> [m[1] + 1, get(cells, m[0], 0)]})
+  endif
+  " Vim gives the lines scrolled out of the screen (term_getscrolled()) once
+  " it has read the output it got: the line of a prompt said in the same
+  " output may be later than it was said, by a screen at most. It is the
+  " first line of its text from there, after the prompt before it.
+  let last = getbufinfo(a:bufnr)[0].linecount
+  let height = term_getsize(a:bufnr)[0]
+  let prompts = []
+  let prev = 0
+  for p in getbufvar(a:bufnr, 'goda_term_ui_terminal_prompts', [])
+    let lnum = max([p.lnum, prev + 1])
+    " (The lines of the buffer lose the spaces at their end.)
+    let text = substitute(p.text, '\s\+$', '', '')
+    if text !=# '' && lnum <= last
+      let lnum = range(lnum, min([last, lnum + height]))
+            \ ->filter({_, l -> stridx(getbufline(a:bufnr, l)[0], text) == 0})
+            \ ->get(0, 0)
+    endif
+    if lnum < 1 || lnum > last
+      " Not there: the scrollback was cut ('termwinscroll').
+      continue
+    endif
+    let p.lnum = lnum
+    let prev = lnum
+    call add(prompts, p)
+  endfor
+  call setbufvar(a:bufnr, 'goda_term_ui_terminal_prompts', prompts)
+  return prompts->copy()->map({_, p -> [p.lnum, p.cell]})
+endfunction
+
+" The cursor to the next prompt (the previous one: {flags} has "b") of the
+" current buffer: those said by OSC 133, or else those of {pattern} (a Vim
+" regexp; "": none).
+function! goda_term#ui#terminal#_search_prompt(pattern, flags) abort
+  let prompts = s:prompts(bufnr('%'))
+  if empty(prompts)
+    if a:pattern !=# ''
+      call goda_term#ui#_search_prompt(a:pattern, a:flags)
+    endif
+    return
+  endif
+  let lnum = line('.')
+  let found = a:flags =~# 'b'
+        \ ? prompts->copy()->filter({_, p -> p[0] < lnum})->get(-1, [])
+        \ : prompts->copy()->filter({_, p -> p[0] > lnum})->get(0, [])
+  if empty(found)
+    return
+  endif
+  call cursor(found[0], 1)
+  " (The cell: past the end of the line, its end.)
+  execute 'normal!' (found[1] + 1) . '|'
 endfunction
 
 " The notification {title} and {body} of the job of the terminal {bufnr}:
@@ -305,7 +428,7 @@ function! Tapi_goda_term_shell(bufnr, body) abort
     return
   endif
   if a:body =~# '^133;\a'
-    call s:prompt_mark(a:bufnr, a:body[4])
+    call s:prompt_mark(a:bufnr, a:body[4], s:vim_cursor(a:bufnr))
   endif
   call goda_term#ui#terminal#command_line#_said(a:bufnr, a:body,
         \ s:vim_cursor(a:bufnr))

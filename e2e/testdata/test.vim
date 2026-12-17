@@ -178,6 +178,20 @@ function! s:terminal() abort
               \ "printf '\\033]7501;state=clear\\033\\\\\\033]133;A\\007'"})
         call s:wait('empty(b:goda_term_program_status)')
       endif
+      " The prompts of OSC 133: nextPrompt and previousPrompt go to where
+      " B is.
+      if has('nvim') ? exists('##TermRequest') : !has('win32')
+        call goda_term#ui#do_action('send', #{str:
+              \ "printf '\\033]133;A\\007p1> \\033]133;B\\007cmd1\\n"
+              \ . "\\033]133;A\\007p2> \\033]133;B\\007cmd2\\n'"})
+        call s:wait('!empty(s:lines(''^p2> cmd2$''))')
+        call s:refresh()
+        call cursor(search('^p2> cmd2$', 'w'), 1)
+        call goda_term#ui#do_action('previousPrompt')
+        call s:check('previousPrompt of OSC 133', [getline('.'), col('.')], ['p1> cmd1', 5])
+        call goda_term#ui#do_action('nextPrompt')
+        call s:check('nextPrompt of OSC 133', [getline('.'), col('.')], ['p2> cmd2', 5])
+      endif
       " The notifications (OSC 9, 777): to the autocommand, or a message.
       if has('nvim') ? exists('##TermRequest') : !has('win32')
         let s:notifications = []

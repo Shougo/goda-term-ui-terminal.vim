@@ -148,6 +148,16 @@ in GVim the placeholders that a command writes itself (kitten icat in tmux).
 Without images (|goda-term-ui-terminal-params| images), the output goes as
 it is.
 
+                                            *goda-term-ui-terminal-prompts*
+The actions nextPrompt and previousPrompt go to the prompts the shell marks
+with OSC 133 ("ESC ] 133 ; A ST" where the prompt starts, "ESC ] 133 ; B ST"
+where the command line starts: the cursor goes there), as fish 4, the shell
+integration of zsh (|goda-term-ui-terminal-command-line|) and many prompts
+(starship) do; without them, to the lines of the param promptPattern.  Vim:
+in the shim (|goda-term-ui-terminal-shim|) or with the shell integration of
+zsh; a prompt that is no more in the line it was (the scrollback cut,
+'termwinscroll') is forgotten.
+
                                       *goda-term-ui-terminal-notifications*
                                           *User_GodaTermUiTerminalNotification*
 The notifications of the job, by OSC 9 ("ESC ] 9 ; {body} ST", of iTerm2) and
@@ -189,8 +199,9 @@ shim			(boolean)
 		Default: v:true
 
 promptPattern		(string)
-		The prompt of the job, a regexp: executeLine, nextPrompt,
-		pastePrompt, previousPrompt and the input need it.
+		The prompt of the job, a regexp: executeLine, pastePrompt and
+		the input need it, and nextPrompt and previousPrompt without
+		OSC 133 (|goda-term-ui-terminal-prompts|).
 
                                 *goda-term-ui-terminal-param-shellIntegration*
 shellIntegration	(boolean)
@@ -236,9 +247,11 @@ ACTIONS                                         *goda-term-ui-terminal-actions*
 cd		{directory}: the job goes there.
 executeLine	The command line of the cursor, executed again.
 insert		{str}: typed in the job.
-nextPrompt	The cursor goes to the next prompt.
+nextPrompt	The cursor goes to the next prompt
+		(|goda-term-ui-terminal-prompts|).
 pastePrompt	The command line of the cursor, typed in the job.
-previousPrompt	The cursor goes to the previous prompt.
+previousPrompt	The cursor goes to the previous prompt
+		(|goda-term-ui-terminal-prompts|).
 redraw		Redraw the terminal.
 send		{str}: typed in the job, and executed.
 setCommandLine	{str}: typed in the job.
