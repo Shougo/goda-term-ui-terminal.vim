@@ -39,6 +39,9 @@ type Params struct {
 	// (|goda-term-ui-terminal-command-line|) into the shell of Command:
 	// zsh.
 	ShellIntegration bool `json:"shellIntegration"`
+	// PasswordPrompt: a password that the job reads is asked with
+	// inputsecret() (in the shim, |goda-term-ui-terminal-password|).
+	PasswordPrompt *bool `json:"passwordPrompt"`
 	// PromptPattern is the prompt of the job (a Vim regexp): nextPrompt,
 	// executeLine, ... need it.
 	PromptPattern string `json:"promptPattern"`
@@ -61,6 +64,7 @@ func DefaultParams() Params {
 		FloatingBorder:   "",
 		Images:           new(true),
 		Shim:             new(true),
+		PasswordPrompt:   new(true),
 		WinCol:           50,
 		WinHeight:        15,
 		WinRow:           20,

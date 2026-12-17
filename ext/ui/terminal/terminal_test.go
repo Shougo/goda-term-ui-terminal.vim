@@ -37,7 +37,8 @@ func TestNewParams(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The zero fields are the defaults.
-	if p.Split != "vertical" || *p.Images || len(p.Command) != 1 || p.WinWidth != 80 || len(p.ExtraTermOptions) != 2 {
+	if p.Split != "vertical" || *p.Images || !*p.Shim || !*p.PasswordPrompt ||
+		len(p.Command) != 1 || p.WinWidth != 80 || len(p.ExtraTermOptions) != 2 {
 		t.Errorf("params %+v", p)
 	}
 	// The uiParams of a session do not change those of New.

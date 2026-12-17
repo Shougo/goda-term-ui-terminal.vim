@@ -38,10 +38,13 @@ endfunction
 
 " What the shim says (Tapi_goda_term_shim(), and the APC
 " "goda-term-shim;kind=value" in Neovim): the process of the command
-" ("pid"), that of the job being the shim's.
+" ("pid"), that of the job being the shim's; whether the job reads a
+" password ("password", "1" or "0").
 function! goda_term#ui#terminal#image#shim(bufnr, kind, value) abort
   if a:kind ==# 'pid'
     call setbufvar(a:bufnr, 'goda_term_ui_terminal_pid', str2nr(a:value))
+  elseif a:kind ==# 'password'
+    call goda_term#ui#terminal#password#_said(a:bufnr, a:value ==# '1')
   endif
 endfunction
 

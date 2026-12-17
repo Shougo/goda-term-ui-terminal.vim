@@ -193,3 +193,55 @@ echo "reply: $(head -c `+strconv.Itoa(n)+` | tr '\033' E)"`)
 		t.Errorf("nvim: %q", out)
 	}
 }
+
+// A password read (no echo): said to the editor, and done when a line is
+// typed; said again for a new prompt.
+func TestShimPassword(t *testing.T) {
+	master, slave, err := open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer master.Close()
+	_ = setWinsize(slave.Fd(), winsize{row: 24, col: 80})
+	cmd := exec.Command(os.Args[0], "sh", "-c", `echo start; stty -echo
+for i in 1 2; do printf 'Password: '; read -r pw; echo; echo "got:$pw"; done
+stty echo; echo end; sleep 0.3`)
+	cmd.Env = append(os.Environ(), "GODA_TERM_SHIM_TEST=1", EnvEditor+"=vim")
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = slave, slave, slave
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 0}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	slave.Close()
+	defer cmd.Process.Kill()
+	const on = `"password","1"`
+	const off = `"password","0"`
+	var out strings.Builder
+	// wait reads until the output has want n times.
+	wait := func(want string, n int) {
+		t.Helper()
+		buf := make([]byte, 4096)
+		deadline := time.Now().Add(5 * time.Second)
+		for strings.Count(out.String(), want) < n {
+			if time.Now().After(deadline) {
+				t.Fatalf("no %q: %q", want, out.String())
+			}
+			k, err := master.Read(buf)
+			out.Write(buf[:k])
+			if err != nil {
+				t.Fatalf("%v: %q", err, out.String())
+			}
+		}
+	}
+	wait(on, 1)
+	master.WriteString("one\r")
+	wait("got:one", 1)
+	wait(on, 2)
+	master.WriteString("two\r")
+	wait("end", 1)
+	wait(off, 2)
+	s := out.String()
+	if strings.Count(s, on) != 2 || strings.Index(s, on) < strings.Index(s, "start") {
+		t.Errorf("%q", s)
+	}
+}

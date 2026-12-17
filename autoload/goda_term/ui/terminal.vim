@@ -42,6 +42,8 @@ function! goda_term#ui#terminal#_new(params, cwd, shell = '') abort
     startinsert
   endif
   call s:init_options(bufnr)
+  call setbufvar(bufnr, 'goda_term_ui_terminal_password_prompt',
+        \ get(a:params, 'passwordPrompt', v:true) ? v:true : v:false)
   call s:watch_status(bufnr)
   if has('nvim') && exists('##TermRequest')
     " TermRequest: in Lua, the cursor of the request is in its data.

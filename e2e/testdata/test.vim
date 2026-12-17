@@ -215,6 +215,34 @@ function! s:terminal() abort
         call s:wait('!empty(s:lines(''^notified$''))')
         call s:check('notification message', s:errmsgs() =~# 'said', v:true)
       endif
+      " A password the job reads (no echo): asked, and typed with a new line.
+      if !has('win32')
+        let s:asked = []
+        call goda_term#ui#terminal#password#_set_input(
+              \ {prompt -> add(s:asked, prompt)->len() ? 'secret' : ''})
+        call goda_term#ui#do_action('send', #{str:
+              \ 'stty -echo; printf "Pass: "; read -r pw; stty echo; echo; echo "got:$pw"'})
+        call s:wait('!empty(s:lines(''^Pass: \=$''))')
+        " (Vim: the timer of the prompt is not run by term_wait().)
+        for _ in range(100)
+          if !empty(s:asked)
+            break
+          endif
+          sleep 20m
+        endfor
+        call s:wait('!empty(s:lines(''^got:secret$''))')
+        call s:check('password asked', s:asked, ['Pass: '])
+        " Not with the param passwordPrompt false.
+        let b:goda_term_ui_terminal_password_prompt = v:false
+        call goda_term#ui#do_action('send', #{str:
+              \ 'stty -echo; printf "Pass: "; read -r pw; stty echo; echo; echo "got2:$pw"'})
+        call s:wait('!empty(s:lines(''^Pass: $''))')
+        sleep 300m
+        call s:check('password not asked', s:asked, ['Pass: '])
+        call goda_term#ui#terminal#_send(s:buf, getbufvar(s:buf, '&channel'), "typed\r")
+        call s:wait('!empty(s:lines(''^got2:typed$''))')
+        let b:goda_term_ui_terminal_password_prompt = v:true
+      endif
       " The directory the shell says by OSC 7: the tab page goes there
       " (Vim: with 'autoshelldir').
       if has('nvim') ? exists('##TermRequest') : exists('+autoshelldir')

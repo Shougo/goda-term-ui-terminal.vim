@@ -111,9 +111,11 @@ On Linux and macOS, the job runs in a shim: the binary of goda-term itself in
 a hidden mode (with the environment variable GODA_TERM_IMAGE_SHIM), in a
 pseudo terminal of its own.  It reads the output of the job for the editor:
 the images (|goda-term-ui-terminal-images|), and in Vim, which gives no OSC
-of a terminal to Vim script, the OSC 7501 (|b:goda_term_program_status|): it
-gives them to Vim by OSC 51 (|terminal-api|), and answers the query of OSC
-7501 itself.  The job runs as it is with the
+of a terminal to Vim script, the OSC 7501 (|b:goda_term_program_status|), 9,
+777 (|goda-term-ui-terminal-notifications|) and 133
+(|goda-term-ui-terminal-prompts|): it gives them to Vim by OSC 51
+(|terminal-api|), and answers the query of OSC 7501 itself.  It also sees
+when the job reads a password (|goda-term-ui-terminal-password|).  The job runs as it is with the
 param |goda-term-ui-terminal-param-shim| v:false, and on MS-Windows.
 
                                               *goda-term-ui-terminal-images*
@@ -158,6 +160,20 @@ in the shim (|goda-term-ui-terminal-shim|) or with the shell integration of
 zsh; a prompt that is no more in the line it was (the scrollback cut,
 'termwinscroll') is forgotten.
 
+                                           *goda-term-ui-terminal-password*
+When the job reads a password (sudo, ssh, gpg, "read -s"), the password is
+asked with |inputsecret()| (not in a history) and typed in the job, with a
+new line.  The shim (|goda-term-ui-terminal-shim|) sees it: the
+pseudo terminal of the job is in canonical mode with no echo, as ghostel and
+libghostty see it.  The prompt is the last line of the terminal.  It is
+asked when the terminal is the current buffer: at once, or when it is
+entered.  An empty password, or <Esc>, types nothing: the keys go on to the
+job.  A wrong one: the program asks again, and so does the prompt, after the
+program wrote something ("Sorry, try again.").
+Not a password that another host asks through ssh (sudo there): the pseudo
+terminal of the job is then in raw mode.  Not with
+|goda-term-ui-terminal-param-passwordPrompt| v:false.
+
                                       *goda-term-ui-terminal-notifications*
                                           *User_GodaTermUiTerminalNotification*
 The notifications of the job, by OSC 9 ("ESC ] 9 ; {body} ST", of iTerm2) and
@@ -196,6 +212,12 @@ images			(boolean)
                                         *goda-term-ui-terminal-param-shim*
 shim			(boolean)
 		Run the job in the shim (|goda-term-ui-terminal-shim|).
+		Default: v:true
+
+                              *goda-term-ui-terminal-param-passwordPrompt*
+passwordPrompt		(boolean)
+		Ask a password that the job reads with |inputsecret()|
+		(|goda-term-ui-terminal-password|).
 		Default: v:true
 
 promptPattern		(string)

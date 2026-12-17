@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"sync"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"github.com/Shougo/goda-term.vim/kitty"
@@ -139,7 +140,54 @@ func Run(args []string) int {
 		}
 	}()
 	// The keys.
-	go func() { _, _ = io.Copy(master, os.Stdin) }()
+	var pw password
+	go func() {
+		buf := make([]byte, 4096)
+		for {
+			n, err := os.Stdin.Read(buf)
+			if n > 0 {
+				pw.typed(buf[:n])
+				if _, err := master.Write(buf[:n]); err != nil {
+					return
+				}
+			}
+			if err != nil {
+				return
+			}
+		}
+	}()
+	// The output, and what the shim says between two of its writes.
+	var outMu sync.Mutex
+	write := func(b []byte) error {
+		outMu.Lock()
+		defer outMu.Unlock()
+		_, err := os.Stdout.Write(b)
+		pw.wrote(b)
+		return err
+	}
+	// The password read (password): checked when the output stopped a
+	// moment, as a prompt waits.
+	done := make(chan struct{})
+	defer close(done)
+	go func() {
+		tick := time.NewTicker(100 * time.Millisecond)
+		defer tick.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-tick.C:
+			}
+			if !pw.idle(50 * time.Millisecond) {
+				continue
+			}
+			if s := pw.check(reading(master.Fd())); s != "" {
+				outMu.Lock()
+				_, _ = os.Stdout.WriteString(w.notify("password", s))
+				outMu.Unlock()
+			}
+		}
+	}()
 
 	// Vim: the OSC of the job, which it does not give to Vim script.
 	var osc oscScanner
@@ -164,7 +212,7 @@ func Run(args []string) int {
 					return w.relayOSC(body, func(r string) { _, _ = master.Write([]byte(r)) })
 				})
 			}
-			if _, werr := os.Stdout.Write(out); werr != nil {
+			if werr := write(out); werr != nil {
 				break
 			}
 		}
@@ -177,7 +225,7 @@ func Run(args []string) int {
 		}
 	}
 	if f != nil {
-		_, _ = os.Stdout.Write(f.Flush())
+		_ = write(f.Flush())
 	}
 	err = cmd.Wait()
 	var exit *exec.ExitError
