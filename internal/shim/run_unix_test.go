@@ -45,6 +45,12 @@ func testPNG(t *testing.T, w, h int) string {
 // editor, and is what the editor's terminal gets.
 func shim(t *testing.T, editor, script string, code ...int) string {
 	t.Helper()
+	return shimEnv(t, []string{EnvEditor + "=" + editor, EnvCell + "=8x16"}, script, code...)
+}
+
+// shimEnv is shim with the environment env of the shim.
+func shimEnv(t *testing.T, env []string, script string, code ...int) string {
+	t.Helper()
 	master, slave, err := open()
 	if err != nil {
 		t.Fatal(err)
@@ -52,7 +58,7 @@ func shim(t *testing.T, editor, script string, code ...int) string {
 	defer master.Close()
 	_ = setWinsize(slave.Fd(), winsize{row: 24, col: 80})
 	cmd := exec.Command(os.Args[0], "sh", "-c", script)
-	cmd.Env = append(os.Environ(), "GODA_TERM_SHIM_TEST=1", EnvEditor+"="+editor, EnvCell+"=8x16")
+	cmd.Env = append(append(os.Environ(), "GODA_TERM_SHIM_TEST=1"), env...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = slave, slave, slave
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 0}
 	if err := cmd.Start(); err != nil {
@@ -112,6 +118,19 @@ stty size; echo pid=$$`
 		if !strings.Contains(out, "033   _   G   i   =   5   ;   O   K 033") {
 			t.Errorf("%s: query %q", editor, out)
 		}
+	}
+}
+
+// Without EnvCell, no images: the output goes as it is, and the size of
+// the terminal has no pixels.
+func TestShimNoImages(t *testing.T) {
+	const apc = "\x1b_Ga=T,f=100;AAAA\x1b\\"
+	out := shimEnv(t, []string{EnvEditor + "=vim"},
+		`printf '\033_Ga=T,f=100;AAAA\033\\\n'; stty size`)
+	if !strings.Contains(out, apc) || strings.Contains(out, "\U0010EEEE") ||
+		!strings.Contains(out, "\x1b]51;[\"call\",\"Tapi_goda_term_shim\",[\"pid\",\"") ||
+		!strings.Contains(out, "24 80") {
+		t.Errorf("%q", out)
 	}
 }
 

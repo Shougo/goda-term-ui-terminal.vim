@@ -21,25 +21,28 @@ func init() {
 	}
 }
 
-// imageInfo is how the editor shows the images of the job
-// (goda_term#ui#terminal#_image_info()): Editor "" for none.
-type imageInfo struct {
+// shimInfo is the editor of the shim (goda_term#ui#terminal#_shim_info()),
+// and the size of a cell when it shows the images of the job (Cell empty:
+// it does not).
+type shimInfo struct {
 	Editor string
 	Cell   []int
 }
 
-// withShim is p with its command in the shim, when the editor shows
-// images: the binary, then the command.
+// withShim is p with its command in the shim (the binary, then the
+// command), unless the param shim is false or the shim does not run here.
+// The images are shown in it when the editor shows them and the param
+// images is true.
 func withShim(ctx context.Context, h sdk.Host, p Params) Params {
-	if p.Images == nil || !*p.Images || !shim.Supported() {
+	if p.Shim == nil || !*p.Shim || !shim.Supported() {
 		return p
 	}
-	v, err := h.Call(ctx, "goda_term#ui#terminal#_image_info")
+	v, err := h.Call(ctx, "goda_term#ui#terminal#_shim_info")
 	if err != nil {
 		return p
 	}
-	var info imageInfo
-	if err := sdk.Decode(v, &info); err != nil || info.Editor == "" || len(info.Cell) != 2 {
+	var info shimInfo
+	if err := sdk.Decode(v, &info); err != nil || info.Editor == "" {
 		return p
 	}
 	exe, err := os.Executable()
@@ -56,7 +59,9 @@ func withShim(ctx context.Context, h sdk.Host, p Params) Params {
 		maps.Copy(env, e)
 	}
 	env[shim.EnvEditor] = info.Editor
-	env[shim.EnvCell] = fmt.Sprintf("%dx%d", info.Cell[0], info.Cell[1])
+	if p.Images != nil && *p.Images && len(info.Cell) == 2 {
+		env[shim.EnvCell] = fmt.Sprintf("%dx%d", info.Cell[0], info.Cell[1])
+	}
 	opts["env"] = env
 	p.ExtraTermOptions = opts
 	return p

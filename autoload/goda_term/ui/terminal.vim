@@ -226,9 +226,12 @@ function! s:dir_changed() abort
   execute 'tcd' fnameescape(dir)
 endfunction
 
-" How the editor shows the images of the job (goda_term#ui#terminal#image#info()).
-function! goda_term#ui#terminal#_image_info() abort
-  return goda_term#ui#terminal#image#info()
+" The editor of the shim of the job (|goda-term-ui-terminal-shim|): {editor:
+" "nvim", "vim" or "gvim", cell: [width, height] in pixels when it shows
+" the images (goda_term#ui#terminal#image#info())}.
+function! goda_term#ui#terminal#_shim_info() abort
+  let info = goda_term#ui#terminal#image#info()
+  return empty(info) ? #{editor: has('nvim') ? 'nvim' : 'vim'} : info
 endfunction
 
 " Show the buffer {bufnr} of the session again.

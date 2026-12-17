@@ -106,13 +106,18 @@ A command line of several lines: the keys work on its first line.  The text
 is that of the shell, not of the screen: its suggestions (zsh-autosuggestions)
 are not in it.
 
+                                                *goda-term-ui-terminal-shim*
+On Linux and macOS, the job runs in a shim: the binary of goda-term itself in
+a hidden mode (with the environment variable GODA_TERM_IMAGE_SHIM), in a
+pseudo terminal of its own.  It reads the output of the job for the editor:
+the images (|goda-term-ui-terminal-images|).  The job runs as it is with the
+param |goda-term-ui-terminal-param-shim| v:false, and on MS-Windows.
+
                                               *goda-term-ui-terminal-images*
 The images the job shows with the kitty graphics protocol (kitten icat) are
 shown (Linux and macOS).  The terminal of Vim drops the protocol, and that of
-Neovim does not move its cursor over an image: the job runs in a shim, the
-binary of goda-term itself in a hidden mode (with the environment variable
-GODA_TERM_IMAGE_SHIM), in a pseudo terminal of its own.  The shim reads the
-images, answers the queries of the protocol and the size of a cell (the
+Neovim does not move its cursor over an image: the shim
+(|goda-term-ui-terminal-shim|) reads the images, answers the queries of the protocol and the size of a cell (the
 TIOCGWINSZ ioctl, CSI 14t, 16t and 18t), and writes each image as text of
 the terminal, that scrolls and is cleared as the other text:
 - Neovim, and Vim in a terminal: the Unicode placeholders of the protocol,
@@ -137,8 +142,8 @@ mpv writes them: >
 The images of a buffer are deleted when it is wiped out.  Not supported:
 MS-Windows (the job runs without the shim), deleting images, animations, and
 in GVim the placeholders that a command writes itself (kitten icat in tmux).
-Without images (|goda-term-ui-terminal-params| images), the job runs as it
-is.
+Without images (|goda-term-ui-terminal-params| images), the output goes as
+it is.
 
 PARAMS                                           *goda-term-ui-terminal-params*
 
@@ -158,6 +163,11 @@ floatingBorder		(string | list)
 images			(boolean)
 		Show the images of the job, in the shim
 		(|goda-term-ui-terminal-images|), when the editor can.
+		Default: v:true
+
+                                        *goda-term-ui-terminal-param-shim*
+shim			(boolean)
+		Run the job in the shim (|goda-term-ui-terminal-shim|).
 		Default: v:true
 
 promptPattern		(string)
@@ -246,9 +256,8 @@ b:goda_term_terminal_cwd
 
                                              *b:goda_term_ui_terminal_pid*
 b:goda_term_ui_terminal_pid
-		The process of the job when it runs in the shim of the images
-		(|goda-term-ui-terminal-images|): that of the job is the
-		shim's.
+		The process of the job when it runs in the shim
+		(|goda-term-ui-terminal-shim|): that of the job is the shim's.
 
                                          *b:goda_term_program_status_unseen*
 b:goda_term_program_status_unseen

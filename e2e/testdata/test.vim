@@ -90,6 +90,9 @@ function! s:terminal() abort
   if !(has('nvim') && has('win32') && empty(nvim_list_uis()))
     call s:wait('!empty(s:lines(' . string('^' . prompt) . '))')
 
+    " The job runs in the shim (not on MS-Windows).
+    call s:check('shim', getbufvar(s:buf, 'goda_term_ui_terminal_pid', 0) > 0,
+          \ !has('win32'))
     call goda_term#ui#do_action('send', #{str: 'echo hello'})
     call s:wait('len(s:lines(''^hello$'')) == 1')
 
@@ -211,7 +214,8 @@ endfunction
 " editor (the binary in its hidden mode), as the UI starts it when the
 " editor shows images (a headless one does not).
 function! s:images() abort
-  call s:check('image info', goda_term#ui#terminal#_image_info(), {})
+  call s:check('shim info', goda_term#ui#terminal#_shim_info(),
+        \ #{editor: has('nvim') ? 'nvim' : 'vim'})
   if has('win32')
     return
   endif

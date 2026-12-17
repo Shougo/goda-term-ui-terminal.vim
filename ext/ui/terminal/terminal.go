@@ -30,9 +30,11 @@ type Params struct {
 	// FloatingBorder is the border of a floating window (Neovim).
 	FloatingBorder any `json:"floatingBorder"`
 	// Images: the images of the kitty graphics protocol that the job
-	// shows are shown (the job runs in a shim of the binary,
-	// |goda-term-ui-terminal-images|).
+	// shows are shown, in the shim (|goda-term-ui-terminal-images|).
 	Images *bool `json:"images"`
+	// Shim: the job runs in a shim of the binary, in a pseudo terminal of
+	// its own (Linux, macOS; |goda-term-ui-terminal-shim|).
+	Shim *bool `json:"shim"`
 	// ShellIntegration loads the shell integration of the command line
 	// (|goda-term-ui-terminal-command-line|) into the shell of Command:
 	// zsh.
@@ -58,6 +60,7 @@ func DefaultParams() Params {
 		ExtraTermOptions: map[string]any{},
 		FloatingBorder:   "",
 		Images:           new(true),
+		Shim:             new(true),
 		WinCol:           50,
 		WinHeight:        15,
 		WinRow:           20,

@@ -13,6 +13,8 @@ import (
 	"sync"
 	"syscall"
 	"unsafe"
+
+	"github.com/Shougo/goda-term.vim/kitty"
 )
 
 // Supported: the shim runs on this system.
@@ -62,7 +64,7 @@ func makeRaw(fd uintptr) (*syscall.Termios, error) {
 // Run runs the command args (its executable found in PATH) in the shim,
 // its standard input and output being the terminal of the editor, and is
 // its exit code. The editor and the size of a cell come from the
-// environment (EnvEditor, EnvCell).
+// environment (EnvEditor, EnvCell: without it, no images).
 func Run(args []string) int {
 	if len(args) == 0 {
 		fmt.Fprintln(os.Stderr, "goda-term: shim: no command")
@@ -73,6 +75,7 @@ func Run(args []string) int {
 		fmt.Fprintln(os.Stderr, "goda-term:", err)
 		return 127
 	}
+	images := os.Getenv(EnvCell) != ""
 	cw, ch := cellSize(os.Getenv(EnvCell))
 	w := &writer{editor: os.Getenv(EnvEditor), pid: uint32(os.Getpid())}
 
@@ -86,7 +89,9 @@ func Run(args []string) int {
 	if err != nil || ws.row == 0 || ws.col == 0 {
 		ws = winsize{row: 24, col: 80}
 	}
-	ws.x, ws.y = ws.col*uint16(cw), ws.row*uint16(ch)
+	if images {
+		ws.x, ws.y = ws.col*uint16(cw), ws.row*uint16(ch)
+	}
 	_ = setWinsize(slave.Fd(), ws)
 
 	cmd := exec.Command(path, args[1:]...)
@@ -109,7 +114,10 @@ func Run(args []string) int {
 	}
 
 	var mu sync.Mutex
-	f := w.filter(cw, ch, int(ws.row), int(ws.col))
+	var f *kitty.Filter
+	if images {
+		f = w.filter(cw, ch, int(ws.row), int(ws.col))
+	}
 
 	// The size of the terminal of the editor, to that of the command.
 	winch := make(chan os.Signal, 1)
@@ -121,10 +129,12 @@ func Run(args []string) int {
 			if err != nil {
 				continue
 			}
-			ws.x, ws.y = ws.col*uint16(cw), ws.row*uint16(ch)
-			mu.Lock()
-			f.Rows, f.Cols = int(ws.row), int(ws.col)
-			mu.Unlock()
+			if f != nil {
+				ws.x, ws.y = ws.col*uint16(cw), ws.row*uint16(ch)
+				mu.Lock()
+				f.Rows, f.Cols = int(ws.row), int(ws.col)
+				mu.Unlock()
+			}
 			_ = setWinsize(master.Fd(), ws)
 		}
 	}()
@@ -135,12 +145,15 @@ func Run(args []string) int {
 	for {
 		n, err := master.Read(buf)
 		if n > 0 {
-			mu.Lock()
-			out := f.Write(buf[:n])
-			responses := f.TakeResponses()
-			mu.Unlock()
-			for _, r := range responses {
-				_, _ = master.Write([]byte(r))
+			out := buf[:n]
+			if f != nil {
+				mu.Lock()
+				out = f.Write(buf[:n])
+				responses := f.TakeResponses()
+				mu.Unlock()
+				for _, r := range responses {
+					_, _ = master.Write([]byte(r))
+				}
 			}
 			if _, werr := os.Stdout.Write(out); werr != nil {
 				break
@@ -154,7 +167,9 @@ func Run(args []string) int {
 			break
 		}
 	}
-	_, _ = os.Stdout.Write(f.Flush())
+	if f != nil {
+		_, _ = os.Stdout.Write(f.Flush())
+	}
 	err = cmd.Wait()
 	var exit *exec.ExitError
 	if errors.As(err, &exit) {

@@ -35,8 +35,9 @@ import (
 )
 
 // The environment of the shim, given by the UI: EnvEditor is "nvim",
-// "vim" or "gvim" (how the images go to it), EnvCell the size of a cell in pixels
-// ("10x20"). The command does not get them.
+// "vim" or "gvim" (how what the shim says goes to it), EnvCell the size of a
+// cell in pixels ("10x20"), when the images are shown (unset: they are
+// not, and the output goes as it is). The command does not get them.
 const (
 	EnvEditor = "GODA_TERM_IMAGE_SHIM"
 	EnvCell   = "GODA_TERM_IMAGE_CELL"
