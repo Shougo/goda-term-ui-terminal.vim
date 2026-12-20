@@ -43,7 +43,7 @@ jobs:
             '"%SystemRoot%\System32\tar.exe" -xf "%~1"' > "$d/unzip.cmd"
           cygpath -w "$d" >> "$GITHUB_PATH"
       - name: Install Neovim
-        uses: rhysd/action-setup-vim@v1.6.1
+        uses: rhysd/action-setup-vim@v1.6.2
         with:
           neovim: true
           version: ${{ matrix.nvim }}
