@@ -179,10 +179,13 @@ function! s:terminal() abort
         call s:wait('empty(b:goda_term_program_status)')
       endif
       " The prompts of OSC 133: nextPrompt and previousPrompt go to where
-      " B is.
+      " B is.  The lines longer than the screen (the command line too): Vim
+      " 9.2.0336 and later has each in a line of the buffer, but in rows of
+      " the screen.
       if has('nvim') ? exists('##TermRequest') : !has('win32')
         call goda_term#ui#do_action('send', #{str:
               \ "printf '\\033]133;A\\007p1> \\033]133;B\\007cmd1\\n"
+              \ . repeat('x', 200) . "\\n"
               \ . "\\033]133;A\\007p2> \\033]133;B\\007cmd2\\n'"})
         call s:wait('!empty(s:lines(''^p2> cmd2$''))')
         call s:refresh()

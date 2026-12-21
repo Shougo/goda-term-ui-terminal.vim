@@ -259,8 +259,8 @@ function! s:add_prompt(bufnr, mark, lnum, cell) abort
     return
   endif
   let prompts = getbufvar(a:bufnr, 'goda_term_ui_terminal_prompts', [])
-  let row = a:lnum - term_getscrolled(a:bufnr)
-  let line = row >= 1 ? term_getline(a:bufnr, row) : ''
+  " (The mark is said at the cursor.)
+  let line = term_getline(a:bufnr, '.')
   let prompt = #{lnum: a:lnum, cell: a:cell, text: s:cells(line, a:cell)}
   if a:mark ==# 'B' && open && !empty(prompts)
     let prompts[-1] = prompt
@@ -291,9 +291,10 @@ function! s:prompts(bufnr) abort
           \ ->map({_, m -> [m[1] + 1, get(cells, m[0], 0)]})
   endif
   " Vim gives the lines scrolled out of the screen (term_getscrolled()) once
-  " it has read the output it got: the line of a prompt said in the same
-  " output may be later than it was said, by a screen at most. It is the
-  " first line of its text from there, after the prompt before it.
+  " it has read the output it got (in Terminal-Normal mode, once it leaves
+  " it), and s:wrapped_rows() may take a full row for a wrapped one: the
+  " line of a prompt may be later than it was said, by a screen at most. It
+  " is the first line of its text from there, after the prompt before it.
   let last = getbufinfo(a:bufnr)[0].linecount
   let height = term_getsize(a:bufnr)[0]
   let prompts = []
@@ -416,11 +417,35 @@ function! Tapi_goda_term_osc(bufnr, body) abort
   call s:term_request(a:bufnr, "\e]" . a:body, s:vim_cursor(a:bufnr))
 endfunction
 
-" Vim: the cursor of the terminal {bufnr}: the row of the buffer (the lines
+" Vim: the cursor of the terminal {bufnr}: the line of the buffer (the lines
 " scrolled out of the screen, then the row of the screen), the cell from 0.
 function! s:vim_cursor(bufnr) abort
   let [row, col] = term_getcursor(a:bufnr)[: 1]
-  return [term_getscrolled(a:bufnr) + row, col - 1]
+  return [term_getscrolled(a:bufnr) + row - s:wrapped_rows(a:bufnr, row), col - 1]
+endfunction
+
+" Vim 9.2.0336 and later (reflow): the rows of the screen of the terminal
+" {bufnr} up to {row} that go on the line before them, wrapped: the buffer
+" has a line wrapped as one line.  Vim does not tell it: a row goes on when
+" the row before it is full (its last cell written; term_scrape() gives a
+" wide character in one entry); the first row, when the last line scrolled
+" out fills its rows.
+function! s:wrapped_rows(bufnr, row) abort
+  if !has('patch-9.2.0336')
+    return 0
+  endif
+  let cols = term_getsize(a:bufnr)[1]
+  let wrapped = 0
+  let scrolled = term_getscrolled(a:bufnr)
+  if scrolled >= 1
+    let width = getbufline(a:bufnr, scrolled)->get(0, '')->strdisplaywidth()
+    let wrapped += width > 0 && width % cols == 0
+  endif
+  for r in range(1, a:row - 1)
+    let wrapped += term_scrape(a:bufnr, r)->get(-1, {})
+          \ ->get('chars', '') !=# ''
+  endfor
+  return wrapped
 endfunction
 
 " Vim: what the shell integration says by OSC 51 (|terminal-api|): Vim gives
