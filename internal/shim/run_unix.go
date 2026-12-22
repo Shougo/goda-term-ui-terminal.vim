@@ -77,23 +77,23 @@ func Run(args []string) int {
 		fmt.Fprintln(os.Stderr, "goda-term:", err)
 		return 127
 	}
-	images := os.Getenv(EnvCell) != ""
-	cw, ch := cellSize(os.Getenv(EnvCell))
-	w := &writer{editor: os.Getenv(EnvEditor), pid: uint32(os.Getpid())}
-
 	master, slave, err := pty.Open()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "goda-term: shim:", err)
 		return 127
 	}
 	defer master.Close()
+	s := &session{
+		w:      &writer{editor: os.Getenv(EnvEditor), pid: uint32(os.Getpid())},
+		master: master,
+		images: os.Getenv(EnvCell) != "",
+	}
+	s.cw, s.ch = cellSize(os.Getenv(EnvCell))
 	ws, err := getWinsize(os.Stdin.Fd())
 	if err != nil || ws.row == 0 || ws.col == 0 {
 		ws = winsize{row: 24, col: 80}
 	}
-	if images {
-		ws.x, ws.y = ws.col*uint16(cw), ws.row*uint16(ch)
-	}
+	ws = s.withPixels(ws)
 	_ = setWinsize(slave.Fd(), ws)
 
 	cmd := exec.Command(path, args[1:]...)
@@ -109,111 +109,135 @@ func Run(args []string) int {
 		return 127
 	}
 	slave.Close()
-	w.started(cmd.Process.Pid)
+	s.w.started(cmd.Process.Pid)
 
 	if old, err := makeRaw(os.Stdin.Fd()); err == nil {
 		defer ioctl(os.Stdin.Fd(), setTermios, uintptr(unsafe.Pointer(old)))
 	}
-
-	var mu sync.Mutex
-	var f *kitty.Filter
-	if images {
-		f = w.filter(cw, ch, int(ws.row), int(ws.col))
+	if s.images {
+		s.f = s.w.filter(s.cw, s.ch, int(ws.row), int(ws.col))
 	}
 
-	// The size of the terminal of the editor, to that of the command.
 	winch := make(chan os.Signal, 1)
 	signal.Notify(winch, syscall.SIGWINCH)
 	defer signal.Stop(winch)
-	go func() {
-		for range winch {
-			ws, err := getWinsize(os.Stdin.Fd())
-			if err != nil {
-				continue
-			}
-			if f != nil {
-				ws.x, ws.y = ws.col*uint16(cw), ws.row*uint16(ch)
-				mu.Lock()
-				f.Rows, f.Cols = int(ws.row), int(ws.col)
-				mu.Unlock()
-			}
-			_ = setWinsize(master.Fd(), ws)
-		}
-	}()
-	// The keys.
-	var pw password
-	go func() {
-		buf := make([]byte, 4096)
-		for {
-			n, err := os.Stdin.Read(buf)
-			if n > 0 {
-				pw.typed(buf[:n])
-				if _, err := master.Write(buf[:n]); err != nil {
-					return
-				}
-			}
-			if err != nil {
-				return
-			}
-		}
-	}()
-	// The output, and what the shim says between two of its writes.
-	var outMu sync.Mutex
-	write := func(b []byte) error {
-		outMu.Lock()
-		defer outMu.Unlock()
-		_, err := os.Stdout.Write(b)
-		pw.wrote(b)
-		return err
-	}
-	// The password read (password): checked when the output stopped a
-	// moment, as a prompt waits.
+	go s.resize(winch)
+	go s.keys()
 	done := make(chan struct{})
 	defer close(done)
-	go func() {
-		tick := time.NewTicker(100 * time.Millisecond)
-		defer tick.Stop()
-		for {
-			select {
-			case <-done:
+	go s.passwords(done)
+	s.output()
+	return exitCode(cmd.Wait())
+}
+
+// session is the run of a command in the shim: its terminal (master)
+// between it and the terminal of the editor.
+type session struct {
+	w      *writer
+	master *os.File
+	// images: they are shown, in cells of cw x ch pixels, by f (nil
+	// without them), under fMu.
+	images bool
+	cw, ch int
+	fMu    sync.Mutex
+	f      *kitty.Filter
+	// outMu is for what is written to the terminal of the editor: the
+	// output, and what the shim says between two of its writes.
+	outMu sync.Mutex
+	pw    password
+}
+
+// withPixels is ws with its size in pixels, when images are shown.
+func (s *session) withPixels(ws winsize) winsize {
+	if s.images {
+		ws.x, ws.y = ws.col*uint16(s.cw), ws.row*uint16(s.ch)
+	}
+	return ws
+}
+
+// resize gives the size of the terminal of the editor to that of the
+// command, at each signal of winch.
+func (s *session) resize(winch <-chan os.Signal) {
+	for range winch {
+		ws, err := getWinsize(os.Stdin.Fd())
+		if err != nil {
+			continue
+		}
+		if s.f != nil {
+			s.fMu.Lock()
+			s.f.Rows, s.f.Cols = int(ws.row), int(ws.col)
+			s.fMu.Unlock()
+		}
+		_ = setWinsize(s.master.Fd(), s.withPixels(ws))
+	}
+}
+
+// keys gives the keys typed to the command.
+func (s *session) keys() {
+	buf := make([]byte, 4096)
+	for {
+		n, err := os.Stdin.Read(buf)
+		if n > 0 {
+			s.pw.typed(buf[:n])
+			if _, err := s.master.Write(buf[:n]); err != nil {
 				return
-			case <-tick.C:
-			}
-			if !pw.idle(50 * time.Millisecond) {
-				continue
-			}
-			if s := pw.check(reading(master.Fd())); s != "" {
-				outMu.Lock()
-				_, _ = os.Stdout.WriteString(w.notify("password", s))
-				outMu.Unlock()
 			}
 		}
-	}()
+		if err != nil {
+			return
+		}
+	}
+}
 
-	// Vim: the OSC of the job, which it does not give to Vim script.
+// passwords tells the editor when the command reads a password (password),
+// until done: checked when the output stopped a moment, as a prompt waits.
+func (s *session) passwords(done <-chan struct{}) {
+	tick := time.NewTicker(100 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		select {
+		case <-done:
+			return
+		case <-tick.C:
+		}
+		if !s.pw.idle(50 * time.Millisecond) {
+			continue
+		}
+		if state := s.pw.check(reading(s.master.Fd())); state != "" {
+			s.outMu.Lock()
+			_, _ = os.Stdout.WriteString(s.w.notify("password", state))
+			s.outMu.Unlock()
+		}
+	}
+}
+
+// write writes the output b.
+func (s *session) write(b []byte) error {
+	s.outMu.Lock()
+	defer s.outMu.Unlock()
+	_, err := os.Stdout.Write(b)
+	s.pw.wrote(b)
+	return err
+}
+
+// answer gives r to the command, as the answer of its terminal.
+func (s *session) answer(r string) { _, _ = s.master.Write([]byte(r)) }
+
+// output writes the output of the command, until it ends: without its
+// images (filter), and, in Vim, with the OSC that Vim does not give to Vim
+// script.
+func (s *session) output() {
 	var osc oscScanner
-	relay := w.editor == "vim" || w.editor == "gvim"
-
+	relay := s.w.editor == "vim" || s.w.editor == "gvim"
 	buf := make([]byte, 64*1024)
 	for {
-		n, err := master.Read(buf)
+		n, err := s.master.Read(buf)
 		if n > 0 {
-			out := buf[:n]
-			if f != nil {
-				mu.Lock()
-				out = f.Write(buf[:n])
-				responses := f.TakeResponses()
-				mu.Unlock()
-				for _, r := range responses {
-					_, _ = master.Write([]byte(r))
-				}
-			}
+			out := s.filter(buf[:n])
 			if relay {
-				out = osc.scan(out, func(body string) string {
-					return w.relayOSC(body, func(r string) { _, _ = master.Write([]byte(r)) })
-				})
+				out = osc.scan(out, func(body string) string { return s.w.relayOSC(body, s.answer) })
 			}
-			if werr := write(out); werr != nil {
+			if s.write(out) != nil {
 				break
 			}
 		}
@@ -225,12 +249,30 @@ func Run(args []string) int {
 			break
 		}
 	}
-	if f != nil {
-		_ = write(f.Flush())
+	if s.f != nil {
+		_ = s.write(s.f.Flush())
 	}
-	err = cmd.Wait()
-	var exit *exec.ExitError
-	if errors.As(err, &exit) {
+}
+
+// filter is the output out with the images of it as placeholders. What it
+// asks about the graphics is answered.
+func (s *session) filter(out []byte) []byte {
+	if s.f == nil {
+		return out
+	}
+	s.fMu.Lock()
+	out = s.f.Write(out)
+	responses := s.f.TakeResponses()
+	s.fMu.Unlock()
+	for _, r := range responses {
+		s.answer(r)
+	}
+	return out
+}
+
+// exitCode is that of a shell for a command that ended with err.
+func exitCode(err error) int {
+	if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 		if st, ok := exit.Sys().(syscall.WaitStatus); ok && st.Signaled() {
 			return 128 + int(st.Signal())
 		}
