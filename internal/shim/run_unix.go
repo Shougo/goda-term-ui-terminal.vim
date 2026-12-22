@@ -16,6 +16,7 @@ import (
 	"unsafe"
 
 	"github.com/Shougo/goda-term.vim/kitty"
+	"github.com/Shougo/goda-term.vim/pty"
 )
 
 // Supported: the shim runs on this system.
@@ -80,7 +81,7 @@ func Run(args []string) int {
 	cw, ch := cellSize(os.Getenv(EnvCell))
 	w := &writer{editor: os.Getenv(EnvEditor), pid: uint32(os.Getpid())}
 
-	master, slave, err := open()
+	master, slave, err := pty.Open()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "goda-term: shim:", err)
 		return 127

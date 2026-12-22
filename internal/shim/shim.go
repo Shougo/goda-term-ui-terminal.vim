@@ -218,7 +218,7 @@ func (w *writer) gui(p kitty.Placed, moves bool, cw, ch int) string {
 	if err != nil {
 		return ""
 	}
-	_, err = f.Write(scale(p.Image, width, height).Pix)
+	_, err = f.Write(kitty.Scale(p.Image, width, height).Pix)
 	if cerr := f.Close(); err != nil || cerr != nil {
 		os.Remove(f.Name())
 		return ""

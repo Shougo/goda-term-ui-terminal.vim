@@ -17,6 +17,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/Shougo/goda-term.vim/pty"
 )
 
 // With GODA_TERM_SHIM_TEST, the test binary is the shim of its arguments.
@@ -52,7 +54,7 @@ func shim(t *testing.T, editor, script string, code ...int) string {
 // shimEnv is shim with the environment env of the shim.
 func shimEnv(t *testing.T, env []string, script string, code ...int) string {
 	t.Helper()
-	master, slave, err := open()
+	master, slave, err := pty.Open()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,7 +199,7 @@ echo "reply: $(head -c `+strconv.Itoa(n)+` | tr '\033' E)"`)
 // A password read (no echo): said to the editor, and done when a line is
 // typed; said again for a new prompt.
 func TestShimPassword(t *testing.T) {
-	master, slave, err := open()
+	master, slave, err := pty.Open()
 	if err != nil {
 		t.Fatal(err)
 	}
