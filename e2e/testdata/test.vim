@@ -97,14 +97,14 @@ function! s:terminal() abort
     call s:wait('len(s:lines(''^hello$'')) == 1')
 
     " cd: the job is there.
-    let dir = resolve(fnamemodify(tempname(), ':p'))
+    let dir = resolve(fnamemodify(tempname(), ':p')) . (has('win32') ? '' : "it's")
     call mkdir(dir, 'p')
     call goda_term#ui#do_action('cd', #{directory: dir})
     call s:check('last directory', t:goda_term_ui_last_directory, dir)
     call goda_term#ui#do_action('send', #{str: has('win32') ? 'cd' : 'pwd'})
     " cmd.exe shows backslashes: Neovim may give tempname() slashes.
     let shown = has('win32') ? tr(dir, '/', '\') : dir
-    call s:wait('!empty(s:lines(''^' . escape(shown, '\.~[]*') . '$''))')
+    call s:wait('!empty(s:lines(' . string('^' . escape(shown, '\.~[]*') . '$') . '))')
 
     " The prompts: before the cursor, and after it.
     if !has('win32')

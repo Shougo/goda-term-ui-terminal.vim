@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"unicode"
 
 	"github.com/Shougo/goda.vim/sdk"
 
@@ -139,8 +140,12 @@ func (t *instance) Redraw(ctx context.Context, h sdk.Host, a term.Args) error {
 	if cwd == "" {
 		cwd = a.Context.Cwd
 	}
-	if v, err := h.Call(ctx, "expand", cwd); err == nil {
-		cwd, _ = v.(string)
+	if !isDir(cwd) {
+		// (expand() runs a command in backquotes, and matches "[x]": not
+		// for a directory that is there.)
+		if v, err := h.Call(ctx, "expand", cwd); err == nil {
+			cwd, _ = v.(string)
+		}
 	}
 	if !isDir(cwd) {
 		v, err := h.Call(ctx, "confirm", cwd+" is not a directory.  Create?", "&Yes\n&No\n&Cancel")
@@ -233,7 +238,11 @@ func (t *instance) cd(ctx context.Context, h sdk.Host, dir string) error {
 	if !isDir(dir) {
 		return nil
 	}
-	cmd := "\x15cd '" + dir + "'\r"
+	if strings.ContainsFunc(dir, unicode.IsControl) {
+		// The shell takes it for a key, as the end of the line.
+		return fmt.Errorf("goda-term: a control character in the directory: %q", dir)
+	}
+	cmd := "\x15cd '" + strings.ReplaceAll(dir, "'", `'\''`) + "'\r"
 	if runtime.GOOS == "windows" {
 		// /d: on another drive too.
 		cmd = "cd /d \"" + dir + "\"\r"
