@@ -533,9 +533,13 @@ function! goda_term#ui#terminal#_get_cwd(pid, cmdline, bufnr = -1) abort
   if isdirectory(cwd)
     return resolve(cwd)
   elseif executable('lsof')
-    return matchstr(system('lsof -a -d cwd -p ' . pid), '\f\+\ze\n$')
+    " (A line for each field: "n" and the path.)
+    return matchstr(system('lsof -a -d cwd -Fn -p ' . pid), '\nn\zs[^\n]*')
   endif
-  return expand(matchstr(a:cmdline, '\W\%(cd\s\+\)\?\zs\%(\S\|\\\s\)\+$'))
+  let dir = matchstr(a:cmdline, '\W\%(cd\s\+\)\?\zs\%(\S\|\\\s\)\+$')
+  " (Not expand() of the text of the terminal: it runs what is in
+  " backquotes.)
+  return dir =~# '^\~\%([/\\]\|$\)' ? expand('~') . dir[1 :] : dir
 endfunction
 
 " The command line: line {lnum} without the prompt.
@@ -543,10 +547,22 @@ function! goda_term#ui#terminal#_command_line(pattern, lnum = '.') abort
   return substitute(getline(a:lnum), a:pattern, '', '')
 endfunction
 
-" What is typed before the cursor in the command line.
+" What is typed before the cursor in the command line; in Normal mode with
+" the character under it.
 function! goda_term#ui#terminal#_input(pattern) abort
-  let line = goda_term#ui#terminal#_command_line(a:pattern)
-  return line[: col('.') - (mode() ==# 'n' ? 2 : 3)]
+  if !has('nvim') && mode() ==# 't'
+    " The buffer of Vim does not follow the job in Terminal-Job mode.
+    let line = term_getline('', '.')
+    let before = s:cells(line, term_getcursor('')[1] - 1)
+  else
+    let line = getline('.')
+    let before = strpart(line, 0, col('.') - 1)
+    if mode() ==# 'n'
+      let before .= matchstr(line, '.', len(before))
+    endif
+  endif
+  let prompt = len(line) - len(substitute(line, a:pattern, '', ''))
+  return strpart(before, prompt)
 endfunction
 
 " Send {keys} to the job.

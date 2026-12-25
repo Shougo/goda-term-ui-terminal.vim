@@ -59,7 +59,9 @@ endfunction
 " images when the buffer is wiped out (once: the frames of a video keep
 " one).
 function! Tapi_goda_term_image(bufnr, body) abort
-  if type(a:body) != v:t_string
+  " Only what the shim says: the job can write the OSC 51 too (a file shown
+  " by cat), and this goes to the terminal of Vim as it is.
+  if type(a:body) != v:t_string || a:body !~# s:apc
     return
   endif
   let id = a:body->matchstr('^[^;]*\<i=\zs\d\+')
@@ -74,6 +76,10 @@ function! Tapi_goda_term_image(bufnr, body) abort
   endif
   call s:echoraw("\e_G" . a:body . "\e\\")
 endfunction
+
+" The body of an APC of the shim (transmit() of internal/shim).
+const s:apc = '^\%(a=T,f=100,t=d,U=1,i=\d\+,c=\d\+,r=\d\+,q=2,\)\='
+      \ . 'm=[01]\%(;[A-Za-z0-9+/=]*\)\=$'
 
 " {seq} to the terminal of Vim: in the passthrough of tmux in it.
 function! s:echoraw(seq) abort
@@ -119,7 +125,11 @@ let s:placeholder = nr2char(0x10eeee)
 " GVim: the image {arg} of the shim: #{id, path (RGBA, deleted here), width,
 " height, cols, rows}.
 function! Tapi_goda_term_gui_image(bufnr, arg) abort
-  if type(a:arg) != v:t_dict || !has_key(a:arg, 'path')
+  " Only a file of the shim: the job can write the OSC 51 too (a file shown
+  " by cat), and the file is deleted.
+  if type(a:arg) != v:t_dict || type(get(a:arg, 'path')) != v:t_string
+        \ || a:arg.path !~# '[/\\]goda-term-image-\d\+\.rgba$'
+        \ || a:arg.path =~# '^[/\\]\{2}'
     return
   endif
   try

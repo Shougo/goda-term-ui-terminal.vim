@@ -112,7 +112,8 @@ func (w *writer) notify(kind, value string) string {
 }
 
 // transmit is the image p (as PNG) for the editor, a virtual placement of
-// the id in cols x rows cells.
+// the id in cols x rows cells. (Vim takes only this form: s:apc of
+// autoload/goda_term/ui/terminal/image.vim.)
 func (w *writer) transmit(id uint32, p kitty.Placed) string {
 	var b bytes.Buffer
 	// Fast rather than small: a video sends an image for each frame.

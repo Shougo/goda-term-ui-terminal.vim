@@ -323,11 +323,12 @@ function! s:close(ctx, how) abort
   if a:how !=# 'leave'
     call win_gotoid(a:ctx.term_win)
   endif
-  if win_id2win(a:ctx.win)
+  " (Maybe in another tab page: left by :tabnext.)
+  if win_id2tabwin(a:ctx.win)[0]
     if has('nvim')
       call nvim_win_close(a:ctx.win, v:true)
     else
-      execute win_id2win(a:ctx.win) 'close!'
+      call win_execute(a:ctx.win, 'close!')
     endif
   endif
   if !has('nvim')

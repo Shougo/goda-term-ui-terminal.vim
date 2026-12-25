@@ -68,6 +68,21 @@ function! s:errmsgs() abort
   return join(new, "\n")
 endfunction
 
+" What the job calls by OSC 51 with other arguments than those of the shim:
+" no file is deleted, nothing goes to the terminal of Vim.
+function! s:terminal_api() abort
+  let file = tempname()
+  call writefile(['x'], file)
+  let script = tempname()
+  call writefile(["\e]51;" . json_encode(['call', 'Tapi_goda_term_gui_image',
+        \ #{id: 1, path: file, width: 1, height: 1}]) . "\x07shown"], script)
+  call goda_term#ui#do_action('send', #{str: 'cat ' . script})
+  call s:wait('!empty(s:lines(''^shown$''))')
+  call s:check('file kept', filereadable(file), 1)
+  call Tapi_goda_term_image(s:buf, "a=T,i=5;\e\\\e]0;title\x07")
+  call s:check('APC refused', getbufvar(s:buf, 'goda_term_ui_terminal_image_ids', []), [])
+endfunction
+
 function! s:terminal() abort
   if has('win32')
     " The drive first: 'isfname' of Neovim has no ":" there (\f).
@@ -93,6 +108,9 @@ function! s:terminal() abort
     " The job runs in the shim (not on MS-Windows).
     call s:check('shim', getbufvar(s:buf, 'goda_term_ui_terminal_pid', 0) > 0,
           \ !has('win32'))
+    if !has('nvim') && !has('win32')
+      call s:terminal_api()
+    endif
     call goda_term#ui#do_action('send', #{str: 'echo hello'})
     call s:wait('len(s:lines(''^hello$'')) == 1')
 
@@ -117,6 +135,10 @@ function! s:terminal() abort
       call goda_term#ui#do_action('previousPrompt')
       call cursor(0, col('$') - 1)
       call s:check('get_input', goda_term#ui#get_input(), 'echo hello')
+      call cursor(0, 6)
+      call s:check('get_input in the line', goda_term#ui#get_input(), 'echo')
+      call cursor(0, 1)
+      call s:check('get_input in the prompt', goda_term#ui#get_input(), '')
       " executeLine: that of the cursor again.
       call goda_term#ui#do_action('executeLine')
       call s:wait('len(s:lines(''^hello$'')) >= 2')
