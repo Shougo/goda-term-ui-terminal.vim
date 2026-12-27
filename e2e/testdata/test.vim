@@ -119,10 +119,21 @@ function! s:terminal() abort
     call mkdir(dir, 'p')
     call goda_term#ui#do_action('cd', #{directory: dir})
     call s:check('last directory', t:goda_term_ui_last_directory, dir)
-    call goda_term#ui#do_action('send', #{str: has('win32') ? 'cd' : 'pwd'})
-    " cmd.exe shows backslashes: Neovim may give tempname() slashes.
-    let shown = has('win32') ? tr(dir, '/', '\') : dir
-    call s:wait('!empty(s:lines(' . string('^' . escape(shown, '\.~[]*') . '$') . '))')
+    if has('win32')
+      call goda_term#ui#do_action('send', #{str: 'cd'})
+      " cmd.exe shows backslashes: Neovim may give tempname() slashes.
+      let shown = escape(tr(dir, '/', '\'), '\.~[]*')
+      call s:wait('!empty(s:lines(' . string('^' . shown . '$') . '))')
+    else
+      " The shell compares: the directory printed may wrap in the terminal
+      " (the temporary directory of macOS is long); the result is short.
+      call goda_term#ui#do_action('send', #{str:
+            \ 'echo "directory-$([ "$(pwd)" = ' . shellescape(dir)
+            \ . ' ] && echo ok || echo ng)"'})
+      call s:wait('!empty(s:lines(''^directory-\(ok\|ng\)$''))')
+      call s:check('directory of the job', s:lines('^directory-\(ok\|ng\)$'),
+            \ ['directory-ok'])
+    endif
 
     " The prompts: before the cursor, and after it.
     if !has('win32')
